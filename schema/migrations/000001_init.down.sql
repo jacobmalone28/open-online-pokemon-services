@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS nonces;
+DROP TABLE IF EXISTS licenses;
