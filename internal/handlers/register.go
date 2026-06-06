@@ -1,11 +1,12 @@
 package handlers
 
 import (
-	"crypto/ed25519"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/auth"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/trainer"
 )
@@ -14,10 +15,6 @@ type RegisterRequest struct {
 	Username string `json:"username"`
 	PublicKey string `json:"public_key"`
 	SignedNonce string `json:"signed_nonce"`
-}
-
-type RegisterResponse struct {
-	Message string `json:"message"`
 }
 
 
@@ -36,6 +33,10 @@ func NewRegisterHandler(a *auth.AuthService, t *trainer.TrainerService) http.Han
 		}
 		challenge, err := a.GetChallenge(req.PublicKey)
 		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				http.Error(w, "No active challenge for public key", http.StatusBadRequest)
+				return
+			}
 			http.Error(w, "Failed to retrieve challenge", http.StatusInternalServerError)
 			return
 		}
@@ -51,25 +52,23 @@ func NewRegisterHandler(a *auth.AuthService, t *trainer.TrainerService) http.Han
 			return
 		}
 
-		response := RegisterResponse{Message: "Registration successful."}
+		// create a session for the trainer
+		token, err := a.CreateSession(req.PublicKey)
+		if err != nil {
+			http.Error(w, "Failed to create session", http.StatusInternalServerError)
+			return
+		}
+
+		err = a.DeleteChallenge(req.PublicKey)
+		if err != nil {
+			log.Printf("Failed to delete challenge for public key %s: %v", req.PublicKey, err)
+		}
+
+
+
+		response := LoginResponse{Message: "Registration successful.", Token: token}
 		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(response)
 	}
-}
-
-func verifyNonce(publicKey string, nonce string, signedNonce string) bool {
-	if publicKey == "" || nonce == "" || signedNonce == "" {
-		return false
-	}
-
-	pubKeyBytes, err := hex.DecodeString(publicKey)
-	if err != nil || len(pubKeyBytes) != ed25519.PublicKeySize {
-		return false
-	}
-
-	sigBytes, err := hex.DecodeString(signedNonce)
-	if err != nil || len(sigBytes) != ed25519.SignatureSize {
-		return false
-	}
-	return ed25519.Verify(pubKeyBytes, []byte(nonce), sigBytes)
 }

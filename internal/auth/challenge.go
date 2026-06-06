@@ -82,15 +82,13 @@ func generateNonce() (string, error) {
 }
 
 // deleteChallenge removes a challenge from the database, typically after it has been successfully validated and used in the registration process. This prevents reuse of the same challenge for multiple registration attempts.
-func (s *AuthService) deleteChallenge(publicKey string) error {
+func (s *AuthService) DeleteChallenge(publicKey string) error {
 	_, err := s.db.Conn.Exec(context.Background(), "DELETE FROM challenge WHERE public_key = $1", publicKey)
 	if err != nil {
 		return err
 	}
 	return nil
 }
-
-
 
 
 func (s *AuthService) startChallengeCleanup(ctx context.Context, interval time.Duration, ttl time.Duration) {

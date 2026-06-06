@@ -8,6 +8,7 @@ import (
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/config"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/database"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/handlers"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/middleware"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/trainer"
 
 	_ "github.com/joho/godotenv/autoload"
@@ -46,6 +47,8 @@ func main() {
 
 	http.HandleFunc("/challenge", handlers.NewChallengeHandler(authService))
 	http.HandleFunc("/register", handlers.NewRegisterHandler(authService, trainerService))
+
+	http.HandleFunc("/whoami", middleware.AuthorizationMiddleware(authService)(handlers.NewWhoAmIHandler()))
 
 	http.ListenAndServe(fmt.Sprintf(":%d", cfg.App.Port), nil)
 }

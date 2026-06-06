@@ -2,8 +2,11 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/auth"
 )
 
@@ -34,6 +37,10 @@ func NewLoginHandler(a *auth.AuthService) http.HandlerFunc {
 		// find the challenge associated with the public key and verify the signature
 		challenge, err := a.GetChallenge(req.PublicKey)
 		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				http.Error(w, "No active challenge for public key", http.StatusBadRequest)
+				return
+			}
 			http.Error(w, "Failed to retrieve challenge", http.StatusInternalServerError)
 			return
 		}
@@ -48,6 +55,11 @@ func NewLoginHandler(a *auth.AuthService) http.HandlerFunc {
 		if err != nil {
 			http.Error(w, "Failed to create session", http.StatusInternalServerError)
 			return
+		}
+
+		err = a.DeleteChallenge(req.PublicKey)
+		if err != nil {
+			log.Printf("Failed to delete challenge for public key %s: %v", req.PublicKey, err)
 		}
 
 		response := LoginResponse{Message: "Login successful.", Token: token}
