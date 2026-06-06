@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/caarlos0/env/v11"
 )
@@ -16,6 +17,7 @@ type OOPS struct {
 
 	Database DatabaseConfig
 
+	Auth AuthServiceConfig
 	Trainer TrainerServiceConfig
 }
 
@@ -35,6 +37,11 @@ func (cfg OOPS) Validate() error {
 	err := cfg.Database.Validate()
 	if err != nil {
 		return fmt.Errorf("invalid database config: %w", err)
+	}
+
+	err = cfg.Auth.Validate()
+	if err != nil {
+		return fmt.Errorf("invalid auth service config: %w", err)
 	}
 
 	err = cfg.Trainer.Validate()
@@ -67,6 +74,22 @@ func (cfg DatabaseConfig) Validate() error {
 	}
 	if cfg.Port <= 0 {
 		return fmt.Errorf("database port must be a positive integer")
+	}
+	return nil
+}
+
+type AuthServiceConfig struct {
+	NonceCleanupInterval time.Duration `env:"AUTH_NONCE_CLEANUP_INTERVAL"`
+	NonceTTL             time.Duration `env:"AUTH_NONCE_TTL"`
+	SessionTTL           time.Duration `env:"AUTH_SESSION_TTL"`
+}
+
+func (cfg AuthServiceConfig) Validate() error {
+	if cfg.NonceCleanupInterval <= 0 {
+		return fmt.Errorf("auth nonce cleanup interval must be a positive duration")
+	}
+	if cfg.NonceTTL <= 0 {
+		return fmt.Errorf("auth nonce TTL must be a positive duration")
 	}
 	return nil
 }

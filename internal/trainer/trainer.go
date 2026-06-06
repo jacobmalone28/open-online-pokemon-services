@@ -1,0 +1,28 @@
+package trainer
+
+import (
+	"context"
+
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/config"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/database"
+)
+
+type TrainerService struct {
+	db    *database.DB
+}
+
+// Creates and Returns a new TrainerService with the given configuration and database connection.
+func NewTrainerService(cfg config.TrainerServiceConfig, db *database.DB) *TrainerService {
+	return &TrainerService{db: db}
+}
+
+// Creates a new trainer for the given username and public key, and stores it in the database.
+// Returns the ID of the newly created trainer or an error if the operation fails.
+func (s *TrainerService) CreateTrainer(username string, key string) (string, error) {
+	var trainerID string
+	err := s.db.Conn.QueryRow(context.Background(), "INSERT INTO trainers (username, public_key) VALUES ($1, $2) RETURNING id", username, key).Scan(&trainerID)
+	if err != nil {
+		return "", err
+	}
+	return trainerID, nil
+}

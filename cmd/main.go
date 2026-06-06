@@ -1,13 +1,13 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"net/http"
-	"time"
 
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/auth"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/config"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/database"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/handlers"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/trainer"
 
 	_ "github.com/joho/godotenv/autoload"
@@ -34,16 +34,18 @@ func main() {
 
 	fmt.Printf("Connecting to database at %s:%d...\n", cfg.Database.Host, cfg.Database.Port)
 
-	db, err := database.Init(cfg.Database)
+	db, err := database.Connect(cfg.Database)
 	if err != nil {
 		panic(err)
 	}
 	defer db.Close()
 
-	trainerService := trainer.NewTrainerService(cfg.Trainer, db)
-	trainerService.StartNonceCleanup(context.Background(), time.Minute, 10*time.Minute)
+	authService := auth.NewAuthService(cfg.Auth, db)
 
-	http.HandleFunc("/challenge", trainer.NewChallengeHandler(trainerService))
+	trainerService := trainer.NewTrainerService(cfg.Trainer, db)
+
+	http.HandleFunc("/challenge", handlers.NewChallengeHandler(authService))
+	http.HandleFunc("/register", handlers.NewRegisterHandler(authService, trainerService))
 
 	http.ListenAndServe(fmt.Sprintf(":%d", cfg.App.Port), nil)
 }

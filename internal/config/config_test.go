@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestConfigValidation(t *testing.T) {
 	tests := []struct {
@@ -29,6 +32,10 @@ func TestConfigValidation(t *testing.T) {
 					Host:     "localhost",
 					Port:     5432,
 				},
+				Auth: AuthServiceConfig{
+					NonceCleanupInterval: time.Second,
+					NonceTTL:             time.Second,
+				},
 				Trainer: TrainerServiceConfig{
 					Port: 9090,
 				},
@@ -54,6 +61,10 @@ func TestConfigValidation(t *testing.T) {
 					DBName:   "testdb",
 					Host:     "localhost",
 					Port:     5432,
+				},
+				Auth: AuthServiceConfig{
+					NonceCleanupInterval: time.Second,
+					NonceTTL:             time.Second,
 				},
 				Trainer: TrainerServiceConfig{
 					Port: 9090,
@@ -82,6 +93,41 @@ func TestConfigValidation(t *testing.T) {
 					Host:     "localhost",
 					Port:     5432,
 				},
+				Auth: AuthServiceConfig{
+					NonceCleanupInterval: time.Second,
+					NonceTTL:             time.Second,
+				},
+				Trainer: TrainerServiceConfig{
+					Port: 9090,
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "invalid auth config",
+			cfg: OOPS{
+				App: struct {
+					Name    string "env:\"APP_NAME\""
+					Version string "env:\"APP_VERSION\""
+					Debug   bool   "env:\"APP_DEBUG\""
+					Port 	int "env:\"APP_PORT\""
+				}{
+					Name:    "OOPS",
+					Version: "1.0.0",
+					Debug:   true,
+					Port: 8080,
+				},
+				Database: DatabaseConfig{
+					User:     "testuser",
+					Password: "testpass",
+					DBName:   "testdb",
+					Host:     "localhost",
+					Port:     5432,
+				},
+				Auth: AuthServiceConfig{
+					NonceCleanupInterval: 0,
+					NonceTTL:             time.Second,
+				},
 				Trainer: TrainerServiceConfig{
 					Port: 9090,
 				},
@@ -108,6 +154,10 @@ func TestConfigValidation(t *testing.T) {
 					DBName:   "testdb",
 					Host:     "localhost",
 					Port:     5432,
+				},
+				Auth: AuthServiceConfig{
+					NonceCleanupInterval: time.Second,
+					NonceTTL:             time.Second,
 				},
 				Trainer: TrainerServiceConfig{
 					Port: -1,
