@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/auth"
 )
@@ -26,6 +27,11 @@ func NewChallengeHandler(a *auth.AuthService) http.HandlerFunc {
 		err := json.NewDecoder(r.Body).Decode(&req)
 		if err != nil {
 			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		req.PublicKey = strings.ToLower(strings.TrimSpace(req.PublicKey))
+		if req.PublicKey == "" {
+			http.Error(w, "public_key is required", http.StatusBadRequest)
 			return
 		}
 		challenge, err := a.CreateChallenge(req.PublicKey)

@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS trainer (
+CREATE TABLE IF NOT EXISTS trainers (
     id BIGSERIAL PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
     public_key TEXT NOT NULL UNIQUE,
@@ -15,6 +15,6 @@ CREATE INDEX IF NOT EXISTS idx_challenge_created_at ON challenge (created_at);
 
 CREATE TABLE IF NOT EXISTS session (
     token       TEXT PRIMARY KEY,
-    trainer_id  TEXT NOT NULL REFERENCES trainer(public_key) ON DELETE CASCADE,
+    trainer_id  TEXT NOT NULL REFERENCES trainers(public_key) ON DELETE CASCADE,
     expires_at  TIMESTAMPTZ NOT NULL
 );

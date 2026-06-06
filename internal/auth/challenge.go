@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,10 @@ type Challenge struct {
 	PublicKey string
 	Nonce     string
 	CreatedAt time.Time
+}
+
+func normalizePublicKey(pk string) string {
+	return strings.ToLower(strings.TrimSpace(pk))
 }
 
 // Verify checks if the provided signed nonce is a valid signature of the nonce using the public key associated with this challenge. It returns true if the signature is valid, and false otherwise.
@@ -38,6 +43,7 @@ func (c Challenge) Verify(signedNonce string) bool {
 // It stores the new nonce in the database with an association to the public key and a timestamp, and returns the nonce string.
 // This nonce is used as a challenge for clients during registration to ensure that they can prove ownership of the corresponding private key.
 func (s *AuthService) CreateChallenge(pk string) (Challenge, error) {
+	pk = normalizePublicKey(pk)
 	var ts = time.Now()
 
 	nonce, err := generateNonce()
@@ -57,6 +63,7 @@ func (s *AuthService) CreateChallenge(pk string) (Challenge, error) {
 
 // GetChallenge checks if a challenge already exists for the given public key and returns it.
 func (a *AuthService) GetChallenge(publicKey string) (Challenge, error) {
+	publicKey = normalizePublicKey(publicKey)
 	rows, err := a.db.Conn.Query(context.Background(), "SELECT * FROM challenge WHERE public_key = $1", publicKey)
 	if err != nil {
 		return Challenge{}, err
@@ -83,6 +90,7 @@ func generateNonce() (string, error) {
 
 // deleteChallenge removes a challenge from the database, typically after it has been successfully validated and used in the registration process. This prevents reuse of the same challenge for multiple registration attempts.
 func (s *AuthService) DeleteChallenge(publicKey string) error {
+	publicKey = normalizePublicKey(publicKey)
 	_, err := s.db.Conn.Exec(context.Background(), "DELETE FROM challenge WHERE public_key = $1", publicKey)
 	if err != nil {
 		return err

@@ -47,7 +47,7 @@ func main() {
 
 	http.HandleFunc("/challenge", handlers.NewChallengeHandler(authService))
 	http.HandleFunc("/register", handlers.NewRegisterHandler(authService, trainerService))
-
+	http.HandleFunc("/login", handlers.NewLoginHandler(authService, trainerService))
 	http.HandleFunc("/whoami", middleware.AuthorizationMiddleware(authService)(handlers.NewWhoAmIHandler()))
 
 	http.ListenAndServe(fmt.Sprintf(":%d", cfg.App.Port), nil)

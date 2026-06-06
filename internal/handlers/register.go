@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/auth"
@@ -31,6 +33,12 @@ func NewRegisterHandler(a *auth.AuthService, t *trainer.TrainerService) http.Han
 			http.Error(w, "Invalid request body", http.StatusBadRequest)
 			return
 		}
+
+		req.PublicKey = strings.ToLower(strings.TrimSpace(req.PublicKey))
+		if req.PublicKey == "" {
+			http.Error(w, "public_key is required", http.StatusBadRequest)
+			return
+		}
 		challenge, err := a.GetChallenge(req.PublicKey)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -46,14 +54,19 @@ func NewRegisterHandler(a *auth.AuthService, t *trainer.TrainerService) http.Han
 			return
 		}
 
-		_, err = t.CreateTrainer(req.Username, req.PublicKey)
+		trainerIDStr, err := t.CreateTrainer(req.Username, req.PublicKey)
 		if err != nil {
 			http.Error(w, "Failed to create trainer", http.StatusInternalServerError)
 			return
 		}
 
 		// create a session for the trainer
-		token, err := a.CreateSession(req.PublicKey)
+		trainerID, err := strconv.ParseInt(trainerIDStr, 10, 64)
+		if err != nil {
+			http.Error(w, "Failed to parse trainer ID", http.StatusInternalServerError)
+			return
+		}
+		token, err := a.CreateSession(trainerID)
 		if err != nil {
 			http.Error(w, "Failed to create session", http.StatusInternalServerError)
 			return

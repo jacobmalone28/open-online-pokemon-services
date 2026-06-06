@@ -5,9 +5,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/auth"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/trainer"
 )
 
 type LoginRequest struct {
@@ -20,7 +22,7 @@ type LoginResponse struct {
 	Token string `json:"token"`
 }
 
-func NewLoginHandler(a *auth.AuthService) http.HandlerFunc {
+func NewLoginHandler(a *auth.AuthService, t *trainer.TrainerService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -31,6 +33,12 @@ func NewLoginHandler(a *auth.AuthService) http.HandlerFunc {
 		err := json.NewDecoder(r.Body).Decode(&req)
 		if err != nil {
 			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+
+		req.PublicKey = strings.ToLower(strings.TrimSpace(req.PublicKey))
+		if req.PublicKey == "" {
+			http.Error(w, "public_key is required", http.StatusBadRequest)
 			return
 		}
 
@@ -50,8 +58,19 @@ func NewLoginHandler(a *auth.AuthService) http.HandlerFunc {
 			return
 		}
 
+		// get the trainer ID by public key
+		trainerID, err := t.GetTrainerIDByPublicKey(req.PublicKey)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				http.Error(w, "Trainer not found", http.StatusBadRequest)
+				return
+			}
+			http.Error(w, "Failed to retrieve trainer", http.StatusInternalServerError)
+			return
+		}
+
 		// create a session for the trainer
-		token, err := a.CreateSession(req.PublicKey)
+		token, err := a.CreateSession(trainerID)
 		if err != nil {
 			http.Error(w, "Failed to create session", http.StatusInternalServerError)
 			return
