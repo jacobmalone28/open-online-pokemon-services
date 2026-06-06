@@ -33,8 +33,9 @@ func TestConfigValidation(t *testing.T) {
 					Port:     5432,
 				},
 				Auth: AuthServiceConfig{
-					NonceCleanupInterval: time.Second,
-					NonceTTL:             time.Second,
+					ChallengeCleanupInterval: time.Second,
+					ChallengeTTL:             time.Second,
+					SessionTTL:               time.Second,
 				},
 				Trainer: TrainerServiceConfig{
 					Port: 9090,
@@ -63,8 +64,9 @@ func TestConfigValidation(t *testing.T) {
 					Port:     5432,
 				},
 				Auth: AuthServiceConfig{
-					NonceCleanupInterval: time.Second,
-					NonceTTL:             time.Second,
+					ChallengeCleanupInterval: time.Second,
+					ChallengeTTL:             time.Second,
+					SessionTTL:               time.Second,
 				},
 				Trainer: TrainerServiceConfig{
 					Port: 9090,
@@ -94,8 +96,9 @@ func TestConfigValidation(t *testing.T) {
 					Port:     5432,
 				},
 				Auth: AuthServiceConfig{
-					NonceCleanupInterval: time.Second,
-					NonceTTL:             time.Second,
+					ChallengeCleanupInterval: time.Second,
+					ChallengeTTL:             time.Second,
+					SessionTTL:               time.Second,
 				},
 				Trainer: TrainerServiceConfig{
 					Port: 9090,
@@ -125,8 +128,9 @@ func TestConfigValidation(t *testing.T) {
 					Port:     5432,
 				},
 				Auth: AuthServiceConfig{
-					NonceCleanupInterval: 0,
-					NonceTTL:             time.Second,
+					ChallengeCleanupInterval: 0,
+					ChallengeTTL:             time.Second,
+					SessionTTL:               time.Second,
 				},
 				Trainer: TrainerServiceConfig{
 					Port: 9090,
@@ -156,8 +160,9 @@ func TestConfigValidation(t *testing.T) {
 					Port:     5432,
 				},
 				Auth: AuthServiceConfig{
-					NonceCleanupInterval: time.Second,
-					NonceTTL:             time.Second,
+					ChallengeCleanupInterval: time.Second,
+					ChallengeTTL:             time.Second,
+					SessionTTL:               time.Second,
 				},
 				Trainer: TrainerServiceConfig{
 					Port: -1,

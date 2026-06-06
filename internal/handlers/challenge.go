@@ -7,6 +7,10 @@ import (
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/auth"
 )
 
+type ChallengeRequest struct {
+	PublicKey string `json:"public_key"`
+}
+
 type ChallengeResponse struct {
 	Nonce string `json:"challenge"`
 }
@@ -17,13 +21,20 @@ func NewChallengeHandler(a *auth.AuthService) http.HandlerFunc {
    			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		var nonce, err = a.GenerateNonce()
+
+		var req ChallengeRequest
+		err := json.NewDecoder(r.Body).Decode(&req)
+		if err != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+		challenge, err := a.CreateChallenge(req.PublicKey)
 		if err != nil {
 			http.Error(w, "Failed to generate challenge", http.StatusInternalServerError)
 			return
 		}
 
-		response := ChallengeResponse{Nonce: nonce}
+		response := ChallengeResponse{Nonce: challenge.Nonce}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(response)
 	}

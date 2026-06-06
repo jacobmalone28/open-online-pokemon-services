@@ -79,17 +79,20 @@ func (cfg DatabaseConfig) Validate() error {
 }
 
 type AuthServiceConfig struct {
-	NonceCleanupInterval time.Duration `env:"AUTH_NONCE_CLEANUP_INTERVAL"`
-	NonceTTL             time.Duration `env:"AUTH_NONCE_TTL"`
-	SessionTTL           time.Duration `env:"AUTH_SESSION_TTL"`
+	ChallengeCleanupInterval time.Duration `env:"AUTH_CHALLENGE_CLEANUP_INTERVAL"`
+	ChallengeTTL             time.Duration `env:"AUTH_CHALLENGE_TTL"`
+	SessionTTL               time.Duration `env:"AUTH_SESSION_TTL"`
 }
 
 func (cfg AuthServiceConfig) Validate() error {
-	if cfg.NonceCleanupInterval <= 0 {
-		return fmt.Errorf("auth nonce cleanup interval must be a positive duration")
+	if cfg.ChallengeCleanupInterval <= 0 {
+		return fmt.Errorf("auth challenge cleanup interval must be a positive duration")
 	}
-	if cfg.NonceTTL <= 0 {
-		return fmt.Errorf("auth nonce TTL must be a positive duration")
+	if cfg.ChallengeTTL <= 0 {
+		return fmt.Errorf("auth challenge TTL must be a positive duration")
+	}
+	if cfg.SessionTTL <= 0 {
+		return fmt.Errorf("auth session TTL must be a positive duration")	
 	}
 	return nil
 }

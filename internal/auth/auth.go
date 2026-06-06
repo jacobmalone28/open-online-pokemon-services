@@ -16,7 +16,7 @@ type AuthService struct {
 
 func NewAuthService(cfg config.AuthServiceConfig, db *database.DB) *AuthService {
 	s := &AuthService{db: db, sessionTTL: cfg.SessionTTL}
-	s.startNonceCleanup(context.Background(), cfg.NonceCleanupInterval, cfg.NonceTTL)
+	s.startChallengeCleanup(context.Background(), cfg.ChallengeCleanupInterval, cfg.ChallengeTTL)
 	return s
 }
 
