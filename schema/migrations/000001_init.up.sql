@@ -16,5 +16,5 @@ CREATE INDEX IF NOT EXISTS idx_challenge_created_at ON challenge (created_at);
 CREATE TABLE IF NOT EXISTS session (
     token       TEXT PRIMARY KEY,
     trainer_id  TEXT NOT NULL REFERENCES trainers(public_key) ON DELETE CASCADE,
-    expires_at  TIMESTAMPTZ NOT NULL
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"log"
 	"time"
 )
 
@@ -19,9 +20,7 @@ func (a *AuthService) CreateSession(trainerID int64) (string, error) {
 		return "", fmt.Errorf("generate token: %w", err)
 	}
 
-	expiry := time.Now().Add(a.sessionTTL) // Set session to expire based on configured TTL
-
-	_, err := a.db.Conn.Exec(context.Background(), "INSERT INTO session (token, trainer_id, expires_at) VALUES ($1, $2, $3)", base64.RawURLEncoding.EncodeToString(b), trainerID, expiry)
+	_, err := a.db.Conn.Exec(context.Background(), "INSERT INTO session (token, trainer_id) VALUES ($1, $2)", base64.RawURLEncoding.EncodeToString(b), trainerID)
 	if err != nil {
 		return "", fmt.Errorf("insert session: %w", err)
 	}
@@ -43,24 +42,46 @@ func (a *AuthService) ValidateSession(token string) (bool, error) {
 // GetTrainerIDFromSession checks whether a session token is valid and returns the associated trainer ID.
 func (a *AuthService) GetTrainerIDFromSession(token string) (int64, bool, error) {
 	var trainerID int64
-	var expiresAt time.Time
-	err := a.db.Conn.QueryRow(context.Background(), "SELECT trainer_id, expires_at FROM session WHERE token = $1", token).Scan(&trainerID, &expiresAt)
+	err := a.db.Conn.QueryRow(context.Background(), "SELECT trainer_id FROM session WHERE token = $1", token).Scan(&trainerID)
 	if err != nil {
 		return 0, false, fmt.Errorf("query session: %w", err)
 	}
 
-	if time.Now().After(expiresAt) {
-		return 0, false, nil // Session has expired
-	}
-
 	return trainerID, true, nil
 }
+
 
 // DeleteSession removes a session from the database, effectively logging the user out. It takes the session token as input and deletes the corresponding session record.
 func (a *AuthService) DeleteSession(token string) error {
 	_, err := a.db.Conn.Exec(context.Background(), "DELETE FROM session WHERE token = $1", token)
 	if err != nil {
 		return fmt.Errorf("delete session: %w", err)
+	}
+	return nil
+}
+
+func (a *AuthService) startSessionCleanup(ctx context.Context, interval time.Duration, ttl time.Duration) {
+	ticker := time.NewTicker(interval)
+	go func() {
+		defer ticker.Stop()
+		for {
+			select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if err := a.cleanupExpiredSessions(ttl); err != nil {
+						log.Printf("session cleanup failed: %v", err)
+					}
+			}	
+		}
+	}()
+}
+
+func (a *AuthService) cleanupExpiredSessions(ttl time.Duration) error {
+	cutoff := time.Now().Add(-ttl)
+	_, err := a.db.Conn.Exec(context.Background(), "DELETE FROM session WHERE created_at < $1", cutoff)
+	if err != nil {
+		return fmt.Errorf("cleanup expired sessions: %w", err)
 	}
 	return nil
 }

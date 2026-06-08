@@ -81,6 +81,7 @@ func (cfg DatabaseConfig) Validate() error {
 type AuthServiceConfig struct {
 	ChallengeCleanupInterval time.Duration `env:"AUTH_CHALLENGE_CLEANUP_INTERVAL"`
 	ChallengeTTL             time.Duration `env:"AUTH_CHALLENGE_TTL"`
+	SessionCleanupInterval   time.Duration `env:"AUTH_SESSION_CLEANUP_INTERVAL"`
 	SessionTTL               time.Duration `env:"AUTH_SESSION_TTL"`
 }
 
