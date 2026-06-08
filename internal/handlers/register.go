@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -17,6 +16,10 @@ type RegisterRequest struct {
 	Username string `json:"username"`
 	PublicKey string `json:"public_key"`
 	SignedNonce string `json:"signed_nonce"`
+}
+
+type RegisterResponse struct {
+	Message string `json:"message"`
 }
 
 
@@ -54,23 +57,13 @@ func NewRegisterHandler(a *auth.AuthService, t *trainer.TrainerService) http.Han
 			return
 		}
 
-		trainerIDStr, err := t.CreateTrainer(req.Username, req.PublicKey)
+		_, err = t.CreateTrainer(req.Username, req.PublicKey)
 		if err != nil {
 			http.Error(w, "Failed to create trainer", http.StatusInternalServerError)
 			return
 		}
 
-		// create a session for the trainer
-		trainerID, err := strconv.ParseInt(trainerIDStr, 10, 64)
-		if err != nil {
-			http.Error(w, "Failed to parse trainer ID", http.StatusInternalServerError)
-			return
-		}
-		token, err := a.CreateSession(trainerID)
-		if err != nil {
-			http.Error(w, "Failed to create session", http.StatusInternalServerError)
-			return
-		}
+		
 
 		err = a.DeleteChallenge(req.PublicKey)
 		if err != nil {
@@ -79,7 +72,7 @@ func NewRegisterHandler(a *auth.AuthService, t *trainer.TrainerService) http.Han
 
 
 
-		response := LoginResponse{Message: "Registration successful.", Token: token}
+		response := RegisterResponse{Message: "Registration successful."}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(response)

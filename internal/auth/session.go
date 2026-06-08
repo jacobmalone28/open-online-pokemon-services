@@ -19,14 +19,14 @@ func (a *AuthService) CreateSession(trainerID int64) (string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generate token: %w", err)
 	}
+	token := base64.RawURLEncoding.EncodeToString(b)
 
-	_, err := a.db.Conn.Exec(context.Background(), "INSERT INTO session (token, trainer_id) VALUES ($1, $2)", base64.RawURLEncoding.EncodeToString(b), trainerID)
+	_, err := a.db.Conn.Exec(context.Background(), "INSERT INTO session (token, trainer_id) VALUES ($1, $2)", token, trainerID)
 	if err != nil {
 		return "", fmt.Errorf("insert session: %w", err)
 	}
-	tokenString := base64.RawURLEncoding.EncodeToString(b)
-	
-	return tokenString, nil
+
+	return token, nil
 }
 
 // Checks if a session token is valid by looking it up in the database.

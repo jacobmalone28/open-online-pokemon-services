@@ -72,6 +72,7 @@ func NewLoginHandler(a *auth.AuthService, t *trainer.TrainerService) http.Handle
 		// create a session for the trainer
 		token, err := a.CreateSession(trainerID)
 		if err != nil {
+			log.Printf("Failed to create session for trainer_id=%d public_key=%s: %v", trainerID, req.PublicKey, err)
 			http.Error(w, "Failed to create session", http.StatusInternalServerError)
 			return
 		}

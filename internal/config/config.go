@@ -92,6 +92,9 @@ func (cfg AuthServiceConfig) Validate() error {
 	if cfg.ChallengeTTL <= 0 {
 		return fmt.Errorf("auth challenge TTL must be a positive duration")
 	}
+	if cfg.SessionCleanupInterval <= 0 {
+		return fmt.Errorf("auth session cleanup interval must be a positive duration")
+	}
 	if cfg.SessionTTL <= 0 {
 		return fmt.Errorf("auth session TTL must be a positive duration")	
 	}

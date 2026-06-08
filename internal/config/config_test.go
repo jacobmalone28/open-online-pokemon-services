@@ -35,6 +35,7 @@ func TestConfigValidation(t *testing.T) {
 				Auth: AuthServiceConfig{
 					ChallengeCleanupInterval: time.Second,
 					ChallengeTTL:             time.Second,
+					SessionCleanupInterval:   time.Second,
 					SessionTTL:               time.Second,
 				},
 				Trainer: TrainerServiceConfig{
@@ -66,6 +67,7 @@ func TestConfigValidation(t *testing.T) {
 				Auth: AuthServiceConfig{
 					ChallengeCleanupInterval: time.Second,
 					ChallengeTTL:             time.Second,
+					SessionCleanupInterval:   time.Second,
 					SessionTTL:               time.Second,
 				},
 				Trainer: TrainerServiceConfig{
@@ -98,6 +100,7 @@ func TestConfigValidation(t *testing.T) {
 				Auth: AuthServiceConfig{
 					ChallengeCleanupInterval: time.Second,
 					ChallengeTTL:             time.Second,
+					SessionCleanupInterval:   time.Second,
 					SessionTTL:               time.Second,
 				},
 				Trainer: TrainerServiceConfig{
@@ -130,6 +133,7 @@ func TestConfigValidation(t *testing.T) {
 				Auth: AuthServiceConfig{
 					ChallengeCleanupInterval: 0,
 					ChallengeTTL:             time.Second,
+					SessionCleanupInterval:   time.Second,
 					SessionTTL:               time.Second,
 				},
 				Trainer: TrainerServiceConfig{
@@ -162,6 +166,7 @@ func TestConfigValidation(t *testing.T) {
 				Auth: AuthServiceConfig{
 					ChallengeCleanupInterval: time.Second,
 					ChallengeTTL:             time.Second,
+					SessionCleanupInterval:   time.Second,
 					SessionTTL:               time.Second,
 				},
 				Trainer: TrainerServiceConfig{
