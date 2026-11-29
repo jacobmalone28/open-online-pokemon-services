@@ -11,8 +11,8 @@ type contextKey string
 
 const trainerIDContextKey contextKey = "trainerID"
 
-func GetTrainerIDFromContext(ctx context.Context) (int64, bool) {
-	trainerID, ok := ctx.Value(trainerIDContextKey).(int64)
+func GetTrainerIDFromContext(ctx context.Context) (int, bool) {
+	trainerID, ok := ctx.Value(trainerIDContextKey).(int)
 	return trainerID, ok
 }
 
