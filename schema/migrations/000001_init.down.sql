@@ -1,3 +1,0 @@
-DROP TABLE IF EXISTS session;
-DROP TABLE IF EXISTS challenge;
-DROP TABLE IF EXISTS trainer;
