@@ -1,0 +1,28 @@
+services:
+  oops:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    develop:
+      watch:
+        - action: rebuild
+          path: .
+          include:
+            - ./**/*.go
+            - ./go.mod
+            - ./go.sum
+    ports:
+      - "${OOPS_PORT}:8080"
+  
+  db:
+    image: postgres
+    restart: always
+    environment:
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+    volumes:
+      - db-data:/etc/data
+    ports:
+      - "${DB_PORT}:5432"
+
+volumes:
+  db-data:
