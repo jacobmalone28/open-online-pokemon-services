@@ -1,0 +1,36 @@
+info:
+  name: Challenge
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{BASE_URL}/api/v1/auth/challenge"
+  body:
+    type: json
+    data: |-
+      {
+        "public_key": "{{publicKey}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const crypto = require('crypto');
+
+        const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+
+        // Raw 32-byte public key, base64. Go can decode this straight into ed25519.PublicKey.
+        const rawPub = Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url');
+
+        bru.setCollectionVar('publicKey', rawPub.toString('base64'));
+        bru.setCollectionVar('privateKeyPem', privateKey.export({ format: 'pem', type: 'pkcs8' }));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,15 +1,32 @@
 package main
 
 import (
-	"fmt"
-	"net/http"
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/app"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/config"
+	"github.com/joho/godotenv"
 )
 
 func main() {
-    http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-        fmt.Fprintln(w, "Hello world!")
-    })
+	err := godotenv.Load()
+	if err != nil {
+		slog.Warn("failed to load environment file", slog.Any("error", err))
+	}
 
-    fmt.Println("Server listening on :8080")
-    http.ListenAndServe(":8080", nil)
+	cfg, err := config.Load()
+	if err != nil {
+		slog.Error("failed to load configuration", slog.Any("error", err))
+		return
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	if err := app.Start(ctx, &cfg); err != nil {
+		slog.Error("failed to start application", slog.Any("error", err))
+	}
 }

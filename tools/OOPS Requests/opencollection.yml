@@ -1,0 +1,33 @@
+opencollection: 1.0.0
+
+info:
+  name: OOPS Requests
+config:
+  proxy:
+    inherit: true
+    config:
+      protocol: http
+      hostname: ""
+      port: ""
+      auth:
+        username: ""
+        password: ""
+      bypassProxy: ""
+
+request:
+  variables:
+    - name: sessionId
+      value: ""
+    - name: publicKey
+      value: B66/9TA3TlYJxAMzEHehCoKpmzwDKV2ShgnqpkZs1vM=
+    - name: privateKeyPem
+      value: |
+        -----BEGIN PRIVATE KEY-----
+        MC4CAQAwBQYDK2VwBCIEIL6e6p9YX+sSE/KhrhtO8acwCJ2wHYc68sGxUE5zQDS4
+        -----END PRIVATE KEY-----
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git
