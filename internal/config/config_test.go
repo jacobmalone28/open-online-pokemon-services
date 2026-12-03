@@ -34,7 +34,7 @@ func TestLoad(t *testing.T) {
 				"OOPS_DEBUG":            "true",
 				"OOPS_HOST":             "127.0.0.1",
 				"OOPS_PORT":             "9090",
-				"OOPS_CLEANUP_INTERVAL": "1h30m",
+				"OOPS_CLEANUP_INTERVAL_MINUTES": "90",
 				"DB_URL":                "database.internal",
 				"DB_PORT":               "5433",
 				"DB_USER":               "oops",
@@ -61,17 +61,32 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name:    "invalid cleanup interval",
-			env:     map[string]string{"OOPS_CLEANUP_INTERVAL": "five minutes"},
+			env:     map[string]string{"OOPS_CLEANUP_INTERVAL_MINUTES": "five minutes"},
 			wantErr: true,
 		},
 		{
 			name:    "zero cleanup interval",
-			env:     map[string]string{"OOPS_CLEANUP_INTERVAL": "0s"},
+			env:     map[string]string{"OOPS_CLEANUP_INTERVAL_MINUTES": "0"},
 			wantErr: true,
 		},
 		{
 			name:    "negative cleanup interval",
-			env:     map[string]string{"OOPS_CLEANUP_INTERVAL": "-1m"},
+			env:     map[string]string{"OOPS_CLEANUP_INTERVAL_MINUTES": "-1"},
+			wantErr: true,
+		},
+		{
+			name:    "cleanup interval with units",
+			env:     map[string]string{"OOPS_CLEANUP_INTERVAL_MINUTES": "5m"},
+			wantErr: true,
+		},
+		{
+			name:    "fractional cleanup interval",
+			env:     map[string]string{"OOPS_CLEANUP_INTERVAL_MINUTES": "1.5"},
+			wantErr: true,
+		},
+		{
+			name:    "cleanup interval overflows duration",
+			env:     map[string]string{"OOPS_CLEANUP_INTERVAL_MINUTES": "153722868"},
 			wantErr: true,
 		},
 		{
@@ -126,6 +141,17 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestLoadMaximumCleanupInterval(t *testing.T) {
+	setConfigEnv(t, map[string]string{"OOPS_CLEANUP_INTERVAL_MINUTES": "153722867"})
+	got, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Duration(153722867) * time.Minute; got.CleanupInterval != want {
+		t.Errorf("cleanup interval = %s, want %s", got.CleanupInterval, want)
+	}
+}
+
 func TestDatabaseConnectionString(t *testing.T) {
 	cfg := DatabaseConfig{
 		Host:     "database.internal",
@@ -149,7 +175,7 @@ func setConfigEnv(t *testing.T, values map[string]string) {
 		"OOPS_DEBUG",
 		"OOPS_HOST",
 		"OOPS_PORT",
-		"OOPS_CLEANUP_INTERVAL",
+		"OOPS_CLEANUP_INTERVAL_MINUTES",
 		"DB_URL",
 		"DB_PORT",
 		"DB_USER",

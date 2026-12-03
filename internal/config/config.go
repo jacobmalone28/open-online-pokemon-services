@@ -61,12 +61,13 @@ func Load() (Config, error) {
 		},
 	}
 
-	if value := os.Getenv("OOPS_CLEANUP_INTERVAL"); value != "" {
-		interval, err := time.ParseDuration(value)
-		if err != nil || interval <= 0 {
-			return Config{}, fmt.Errorf("parse OOPS_CLEANUP_INTERVAL %q: must be a positive duration such as 5m or 1h", value)
+	if value := os.Getenv("OOPS_CLEANUP_INTERVAL_MINUTES"); value != "" {
+		const maxMinutes = int64((1<<63 - 1) / time.Minute)
+		minutes, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || minutes <= 0 || minutes > maxMinutes {
+			return Config{}, fmt.Errorf("parse OOPS_CLEANUP_INTERVAL_MINUTES %q: must be a positive whole number of minutes up to %d", value, maxMinutes)
 		}
-		cfg.CleanupInterval = interval
+		cfg.CleanupInterval = time.Duration(minutes) * time.Minute
 	}
 
 	if value := os.Getenv("OOPS_DEBUG"); value != "" {

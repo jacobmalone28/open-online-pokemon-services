@@ -134,7 +134,7 @@ The unique constraint on `public_key` prevents duplicate accounts, including con
 
 At startup, the app applies migrations from `migrations/`, connects to PostgreSQL, and serves the registered HTTP routes. The HTTP host and port are configured with `OOPS_HOST` and `OOPS_PORT` (default port `8080`).
 
-The app also deletes expired challenge and session records at startup and periodically. Set `OOPS_CLEANUP_INTERVAL` to a positive Go duration such as `30s`, `5m`, or `1h`; it defaults to `5m`. Revoked sessions are retained until their expiry. Cleanup failures are logged and retried on the next run; authentication checks expiry independently of cleanup. The cleanup worker stops before the database pool closes.
+The app also deletes expired challenge and session records at startup and periodically. Set `OOPS_CLEANUP_INTERVAL_MINUTES` to a positive whole number of minutes, such as `5` or `60`; it defaults to `5`. Revoked sessions are retained until their expiry. Cleanup failures are logged and retried on the next run; authentication checks expiry independently of cleanup. The cleanup worker stops before the database pool closes.
 
 Run the relevant Go tests with:
 

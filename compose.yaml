@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
-      OOPS_CLEANUP_INTERVAL: ${OOPS_CLEANUP_INTERVAL:-5m}
+      OOPS_CLEANUP_INTERVAL_MINUTES: ${OOPS_CLEANUP_INTERVAL_MINUTES:-5}
       DB_URL: db
       DB_PORT: 5432
       DB_USER: postgres
