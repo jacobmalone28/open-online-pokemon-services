@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/config"
@@ -34,6 +35,14 @@ func TestSetLogLevel(t *testing.T) {
 }
 
 func TestStartRunsAndClosesApplication(t *testing.T) {
+	originalMigrator := migrateDatabase
+	migrateDatabase = func(string, string) error {
+		return nil
+	}
+	t.Cleanup(func() {
+		migrateDatabase = originalMigrator
+	})
+
 	pool, err := pgxpool.New(context.Background(), "postgres://localhost/test")
 	if err != nil {
 		t.Fatalf("pgxpool.New() error = %v", err)
@@ -51,7 +60,7 @@ func TestStartRunsAndClosesApplication(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	err = Start(ctx, &config.Config{})
+	err = Start(ctx, &config.Config{CleanupInterval: time.Minute})
 	if err != nil {
 		t.Fatalf("Start() error = %v", err)
 	}
@@ -63,6 +72,14 @@ func TestStartRunsAndClosesApplication(t *testing.T) {
 }
 
 func TestStartReturnsDatabaseConnectionError(t *testing.T) {
+	originalMigrator := migrateDatabase
+	migrateDatabase = func(string, string) error {
+		return nil
+	}
+	t.Cleanup(func() {
+		migrateDatabase = originalMigrator
+	})
+
 	connectErr := errors.New("connection failed")
 
 	originalConnector := connectDatabase
@@ -73,8 +90,45 @@ func TestStartReturnsDatabaseConnectionError(t *testing.T) {
 		connectDatabase = originalConnector
 	})
 
-	err := Start(context.Background(), &config.Config{})
+	err := Start(context.Background(), &config.Config{CleanupInterval: time.Minute})
 	if !errors.Is(err, connectErr) {
 		t.Fatalf("Start() error = %v, want %v", err, connectErr)
+	}
+}
+
+func TestStartReturnsMigrationError(t *testing.T) {
+	migrationErr := errors.New("migration failed")
+
+	originalMigrator := migrateDatabase
+	migrateDatabase = func(string, string) error {
+		return migrationErr
+	}
+
+	t.Cleanup(func() {
+		migrateDatabase = originalMigrator
+	})
+
+	originalConnector := connectDatabase
+	connectCalled := false
+	connectDatabase = func(context.Context, string) (*pgxpool.Pool, error) {
+		connectCalled = true
+		return nil, nil
+	}
+	t.Cleanup(func() {
+		connectDatabase = originalConnector
+	})
+
+	err := Start(context.Background(), &config.Config{CleanupInterval: time.Minute})
+	if !errors.Is(err, migrationErr) {
+		t.Fatalf("Start() error = %v, want %v", err, migrationErr)
+	}
+	if connectCalled {
+		t.Error("database connection attempted after migration failure")
+	}
+}
+
+func TestStartRejectsInvalidCleanupInterval(t *testing.T) {
+	if err := Start(context.Background(), &config.Config{}); err == nil {
+		t.Fatal("Start() accepted a zero cleanup interval")
 	}
 }

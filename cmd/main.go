@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"syscall"
 
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/app"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/config"
@@ -23,7 +24,7 @@ func main() {
 		return
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	if err := app.Start(ctx, &cfg); err != nil {

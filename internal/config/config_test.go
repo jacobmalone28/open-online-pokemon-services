@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestLoad(t *testing.T) {
 	tests := []struct {
@@ -12,34 +15,79 @@ func TestLoad(t *testing.T) {
 		{
 			name: "defaults",
 			want: Config{
+				CleanupInterval: 5 * time.Minute,
+				HTTP: HTTPConfig{
+					Port: 8080,
+				},
 				Database: DatabaseConfig{
-					Host: "localhost",
-					Port: 5432,
-					User: "postgres",
-					Name: "postgres",
+					Host:    "localhost",
+					Port:    5432,
+					User:    "postgres",
+					Name:    "postgres",
+					SSLMode: "prefer",
 				},
 			},
 		},
 		{
 			name: "configured",
 			env: map[string]string{
-				"OOPS_DEBUG":  "true",
-				"DB_URL":      "database.internal",
-				"DB_PORT":     "5433",
-				"DB_USER":     "oops",
-				"DB_PASSWORD": "secret password",
-				"DB_NAME":     "oops",
+				"OOPS_DEBUG":            "true",
+				"OOPS_HOST":             "127.0.0.1",
+				"OOPS_PORT":             "9090",
+				"OOPS_CLEANUP_INTERVAL": "1h30m",
+				"DB_URL":                "database.internal",
+				"DB_PORT":               "5433",
+				"DB_USER":               "oops",
+				"DB_PASSWORD":           "secret password",
+				"DB_NAME":               "oops",
+				"DB_SSL_MODE":           "require",
 			},
 			want: Config{
-				DebugMode: true,
+				DebugMode:       true,
+				CleanupInterval: 90 * time.Minute,
+				HTTP: HTTPConfig{
+					Host: "127.0.0.1",
+					Port: 9090,
+				},
 				Database: DatabaseConfig{
 					Host:     "database.internal",
 					Port:     5433,
 					User:     "oops",
 					Password: "secret password",
 					Name:     "oops",
+					SSLMode:  "require",
 				},
 			},
+		},
+		{
+			name:    "invalid cleanup interval",
+			env:     map[string]string{"OOPS_CLEANUP_INTERVAL": "five minutes"},
+			wantErr: true,
+		},
+		{
+			name:    "zero cleanup interval",
+			env:     map[string]string{"OOPS_CLEANUP_INTERVAL": "0s"},
+			wantErr: true,
+		},
+		{
+			name:    "negative cleanup interval",
+			env:     map[string]string{"OOPS_CLEANUP_INTERVAL": "-1m"},
+			wantErr: true,
+		},
+		{
+			name:    "non-numeric HTTP port",
+			env:     map[string]string{"OOPS_PORT": "not-a-port"},
+			wantErr: true,
+		},
+		{
+			name:    "HTTP port below range",
+			env:     map[string]string{"OOPS_PORT": "0"},
+			wantErr: true,
+		},
+		{
+			name:    "HTTP port above range",
+			env:     map[string]string{"OOPS_PORT": "65536"},
+			wantErr: true,
 		},
 		{
 			name:    "invalid debug mode",
@@ -85,9 +133,10 @@ func TestDatabaseConnectionString(t *testing.T) {
 		User:     "oops",
 		Password: "secret password",
 		Name:     "oops",
+		SSLMode:  "require",
 	}
 
-	const want = "postgres://oops:secret%20password@database.internal:5433/oops"
+	const want = "postgres://oops:secret%20password@database.internal:5433/oops?sslmode=require"
 	if got := cfg.ConnectionString(); got != want {
 		t.Errorf("ConnectionString() = %q, want %q", got, want)
 	}
@@ -98,11 +147,15 @@ func setConfigEnv(t *testing.T, values map[string]string) {
 
 	for _, key := range []string{
 		"OOPS_DEBUG",
+		"OOPS_HOST",
+		"OOPS_PORT",
+		"OOPS_CLEANUP_INTERVAL",
 		"DB_URL",
 		"DB_PORT",
 		"DB_USER",
 		"DB_PASSWORD",
 		"DB_NAME",
+		"DB_SSL_MODE",
 	} {
 		t.Setenv(key, values[key])
 	}

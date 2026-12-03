@@ -1,0 +1,30 @@
+info:
+  name: Connect
+  type: websocket
+  seq: 3
+
+websocket:
+  url: "{{WS_BASE_URL}}/api/v1/ws"
+  message:
+    - title: Authenticate
+      selected: false
+      message:
+        type: json
+        data: |-
+          {
+            "type": "authenticate",
+            "token": "{{accessToken}}"
+          }
+    - title: Heartbeat
+      selected: true
+      message:
+        type: json
+        data: |-
+          {
+            "type": "ping"
+          }
+  auth: inherit
+
+settings:
+  timeout: 0
+  keepAliveInterval: 0

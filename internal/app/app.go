@@ -2,29 +2,49 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
+	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/cleanup"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/config"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/db"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/handler"
 )
 
 var connectDatabase = db.Connect
+var migrateDatabase = db.Migrate
 
 type app struct {
-	db     *pgxpool.Pool
-	logger *slog.Logger
+	db         *pgxpool.Pool
+	logger     *slog.Logger
+	httpServer *http.Server
+	webSocket  *handler.WebSocketHandler
 }
 
 func Start(ctx context.Context, cfg *config.Config) error {
+	if cfg.CleanupInterval <= 0 {
+		return fmt.Errorf("cleanup interval must be positive: %s", cfg.CleanupInterval)
+	}
+
 	setLogLevel(cfg.DebugMode)
 	logger := slog.Default()
 
 	logger.InfoContext(ctx, "starting application",
 		slog.Bool("debug", cfg.DebugMode),
 	)
+
+	if err := migrateDatabase(cfg.Database.ConnectionString(), "migrations"); err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
+
+	logger.InfoContext(ctx, "database migrations applied")
 
 	pool, err := connectDatabase(ctx, cfg.Database.ConnectionString())
 	if err != nil {
@@ -37,18 +57,72 @@ func Start(ctx context.Context, cfg *config.Config) error {
 		slog.String("database", cfg.Database.Name),
 	)
 
-	application := &app{db: pool, logger: logger}
+	webSocket := handler.NewWebSocketHandler(pool)
+	application := &app{
+		db:        pool,
+		logger:    logger,
+		webSocket: webSocket,
+		httpServer: &http.Server{
+			Addr:              net.JoinHostPort(cfg.HTTP.Host, strconv.Itoa(cfg.HTTP.Port)),
+			Handler:           routes(pool, webSocket),
+			ReadHeaderTimeout: 5 * time.Second,
+		},
+	}
 	defer application.Close()
 
-	return application.run(ctx)
+	return application.run(ctx, cfg.CleanupInterval)
 }
 
-func (a *app) run(ctx context.Context) error {
-	<-ctx.Done()
-	return nil
+func (a *app) run(ctx context.Context, cleanupInterval time.Duration) error {
+	listener, err := net.Listen("tcp", a.httpServer.Addr)
+	if err != nil {
+		return fmt.Errorf("listen for HTTP requests on %s: %w", a.httpServer.Addr, err)
+	}
+
+	cleanupCtx, stopCleanup := context.WithCancel(ctx)
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		if err := cleanup.Run(cleanupCtx, a.db, a.logger, cleanupInterval); err != nil {
+			a.logger.Error("run cleanup worker", "error", err)
+		}
+	}()
+	defer func() {
+		stopCleanup()
+		<-cleanupDone
+	}()
+
+	serverErrors := make(chan error, 1)
+	go func() {
+		serverErrors <- a.httpServer.Serve(listener)
+	}()
+	a.logger.Info("HTTP server listening", slog.String("address", listener.Addr().String()))
+
+	select {
+	case err := <-serverErrors:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return fmt.Errorf("serve HTTP: %w", err)
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		if err := a.httpServer.Shutdown(shutdownCtx); err != nil {
+			return fmt.Errorf("shutdown HTTP server: %w", err)
+		}
+
+		if err := <-serverErrors; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("serve HTTP: %w", err)
+		}
+		return nil
+	}
 }
 
 func (a *app) Close() {
+	if a != nil && a.webSocket != nil {
+		a.webSocket.Shutdown()
+	}
 	if a != nil && a.db != nil {
 		a.db.Close()
 		if a.logger != nil {

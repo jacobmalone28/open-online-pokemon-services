@@ -3,8 +3,22 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    environment:
+      OOPS_CLEANUP_INTERVAL: ${OOPS_CLEANUP_INTERVAL:-5m}
+      DB_URL: db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: postgres
+      DB_SSL_MODE: disable
+    depends_on:
+      db:
+        condition: service_healthy
     develop:
       watch:
+        - action: sync+restart
+          path: ./migrations
+          target: /app/migrations
         - action: rebuild
           path: .
           include:
@@ -19,8 +33,13 @@ services:
     restart: always
     environment:
       - POSTGRES_PASSWORD=${DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
     volumes:
-      - db-data:/etc/data
+      - db-data:/var/lib/postgresql
     ports:
       - "${DB_PORT}:5432"
 

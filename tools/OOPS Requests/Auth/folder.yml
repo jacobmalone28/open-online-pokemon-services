@@ -5,6 +5,3 @@ info:
 
 request:
   auth: inherit
-  variables:
-    - name: publicKey
-      value: ""

@@ -5,7 +5,7 @@ info:
 
 http:
   method: POST
-  url: "{BASE_URL}/api/v1/auth/challenge"
+  url: "{{BASE_URL}}/api/v1/auth/challenge"
   body:
     type: json
     data: |-
@@ -27,6 +27,18 @@ runtime:
 
         bru.setCollectionVar('publicKey', rawPub.toString('base64'));
         bru.setCollectionVar('privateKeyPem', privateKey.export({ format: 'pem', type: 'pkcs8' }));
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) {
+          throw new Error('Challenge request failed');
+        }
+
+        const { challenge_id: challengeId } = res.getBody();
+        if (typeof challengeId !== 'string' || challengeId.length === 0) {
+          throw new Error('Challenge response is missing a challenge_id');
+        }
+
+        bru.setCollectionVar('challengeId', challengeId);
 
 settings:
   encodeUrl: true

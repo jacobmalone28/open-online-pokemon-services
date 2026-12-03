@@ -16,15 +16,21 @@ config:
 
 request:
   variables:
+    - name: WS_BASE_URL
+      value: ws://localhost:8080
     - name: sessionId
       value: ""
     - name: publicKey
-      value: B66/9TA3TlYJxAMzEHehCoKpmzwDKV2ShgnqpkZs1vM=
+      value: eDD7pSJrJAAd4U965Y+W+2QW4vcs95N0Xt3Sn3qEeAA=
     - name: privateKeyPem
       value: |
         -----BEGIN PRIVATE KEY-----
-        MC4CAQAwBQYDK2VwBCIEIL6e6p9YX+sSE/KhrhtO8acwCJ2wHYc68sGxUE5zQDS4
+        MC4CAQAwBQYDK2VwBCIEIAwWhTuOhUtyn3Jh5RECSVObmd+q6KL7iDtyP4r60eoh
         -----END PRIVATE KEY-----
+    - name: nonce
+      value: 1a7b9e6a-c417-49d3-88b3-b37858acc7d9
+    - name: challengeId
+      value: bbaab7d1-26fc-41b0-8d10-2aa8ff257242
 bundled: false
 extensions:
   bruno:
