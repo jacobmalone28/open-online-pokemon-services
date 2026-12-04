@@ -64,6 +64,26 @@ func TestRoutesComplete(t *testing.T) {
 	}
 }
 
+func TestRoutesProfile(t *testing.T) {
+	for _, test := range []struct {
+		method string
+		status int
+	}{
+		{http.MethodGet, http.StatusUnauthorized},
+		{http.MethodPost, http.StatusUnauthorized},
+		{http.MethodPut, http.StatusMethodNotAllowed},
+	} {
+		t.Run(test.method, func(t *testing.T) {
+			request := httptest.NewRequest(test.method, "/api/v1/profile", nil)
+			response := httptest.NewRecorder()
+			testRoutes().ServeHTTP(response, request)
+			if response.Code != test.status {
+				t.Errorf("status = %d, want %d", response.Code, test.status)
+			}
+		})
+	}
+}
+
 func TestRoutesWebSocket(t *testing.T) {
 	for _, test := range []struct {
 		method string

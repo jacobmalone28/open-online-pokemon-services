@@ -27,6 +27,7 @@ type completeResponse struct {
 	AccessToken  string `json:"access_token"`
 	ExpiresAt    int64  `json:"expires_at"`
 	IsNewAccount bool   `json:"is_new_account"`
+	HasProfile   bool   `json:"has_profile"`
 }
 
 func CompleteHandler(pool *pgxpool.Pool) http.Handler {
@@ -121,6 +122,12 @@ func completeAuthentication(ctx context.Context, pool *pgxpool.Pool, challengeID
 		}
 		if err != nil {
 			return fmt.Errorf("find or create account: %w", err)
+		}
+		if err := tx.QueryRow(ctx,
+			"SELECT EXISTS (SELECT 1 FROM profile WHERE account_id = $1)",
+			accountID,
+		).Scan(&response.HasProfile); err != nil {
+			return fmt.Errorf("check account profile: %w", err)
 		}
 
 		tokenBytes := make([]byte, 32)

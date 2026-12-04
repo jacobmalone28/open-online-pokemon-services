@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -14,10 +15,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/cleanup"
 )
@@ -76,6 +79,52 @@ func newTestDatabase(t *testing.T) *pgxpool.Pool {
 		}
 	}
 	return pool
+}
+
+func TestProfileSchema(t *testing.T) {
+	pool := newTestDatabase(t)
+	ctx := context.Background()
+
+	var accountID string
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO account (public_key) VALUES (decode(repeat('01', 32), 'hex')) RETURNING id`,
+	).Scan(&accountID); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range []struct {
+		name     string
+		username string
+		icon     string
+	}{
+		{"empty username", "", "trainer"},
+		{"whitespace username", " \t\n", "trainer"},
+		{"username too long", strings.Repeat("é", 33), "trainer"},
+		{"empty icon", "trainer", ""},
+		{"whitespace icon", "trainer", " \t\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := pool.Exec(ctx, `INSERT INTO profile (account_id, username, icon) VALUES ($1, $2, $3)`,
+				accountID, tt.username, tt.icon)
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
+				t.Fatalf("insert error = %v, want check constraint violation", err)
+			}
+		})
+	}
+
+	_, err := pool.Exec(ctx, `INSERT INTO profile (account_id, username, icon) VALUES ($1, $2, $3)`,
+		accountID, strings.Repeat("é", 32), "trainer")
+	if err != nil {
+		t.Fatalf("insert valid profile: %v", err)
+	}
+
+	_, err = pool.Exec(ctx, `INSERT INTO profile (account_id, username, icon) VALUES ($1, $2, $3)`,
+		accountID, "trainer", "trainer")
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+		t.Fatalf("duplicate profile error = %v, want unique constraint violation", err)
+	}
 }
 
 func TestCleanupExpiredAuthenticationRecords(t *testing.T) {

@@ -19,8 +19,8 @@ import (
 
 var testWebSocketToken = base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 
-func validWebSocketSession(context.Context, [sha256.Size]byte) (time.Time, error) {
-	return time.Now().Add(time.Hour), nil
+func validWebSocketSession(context.Context, [sha256.Size]byte) (sessionValidation, error) {
+	return sessionValidation{expiresAt: time.Now().Add(time.Hour), hasProfile: true}, nil
 }
 
 func dialTestWebSocket(t *testing.T, h *WebSocketHandler) *websocket.Conn {
@@ -75,12 +75,12 @@ func expectWebSocketClose(t *testing.T, conn *websocket.Conn, status websocket.S
 func TestWebSocketAuthenticationAndMessages(t *testing.T) {
 	var calls atomic.Int32
 	expectedHash := sha256.Sum256([]byte(testWebSocketToken))
-	h := newWebSocketHandler(func(_ context.Context, hash [sha256.Size]byte) (time.Time, error) {
+	h := newWebSocketHandler(func(_ context.Context, hash [sha256.Size]byte) (sessionValidation, error) {
 		if hash != expectedHash {
-			return time.Time{}, errors.New("unexpected token hash")
+			return sessionValidation{}, errors.New("unexpected token hash")
 		}
 		calls.Add(1)
-		return time.Now().Add(time.Hour), nil
+		return sessionValidation{expiresAt: time.Now().Add(time.Hour), hasProfile: true}, nil
 	})
 	conn := dialTestWebSocket(t, h)
 	sendTestWebSocket(t, conn, fmt.Sprintf(`{"type":"authenticate","token":%q}`, testWebSocketToken))
@@ -120,17 +120,26 @@ func TestWebSocketRejectsAuthentication(t *testing.T) {
 		{"database failure", fmt.Sprintf(`{"type":"authenticate","token":%q}`, testWebSocketToken), false, errors.New("database unavailable"), websocket.StatusInternalError},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			h := newWebSocketHandler(func(context.Context, [sha256.Size]byte) (time.Time, error) {
+			h := newWebSocketHandler(func(context.Context, [sha256.Size]byte) (sessionValidation, error) {
 				if test.valid {
-					return time.Now().Add(time.Hour), test.validate
+					return sessionValidation{expiresAt: time.Now().Add(time.Hour), hasProfile: true}, test.validate
 				}
-				return time.Time{}, test.validate
+				return sessionValidation{}, test.validate
 			})
 			conn := dialTestWebSocket(t, h)
 			sendTestWebSocket(t, conn, test.message)
 			expectWebSocketClose(t, conn, test.status)
 		})
 	}
+}
+
+func TestWebSocketRequiresProfile(t *testing.T) {
+	h := newWebSocketHandler(func(context.Context, [sha256.Size]byte) (sessionValidation, error) {
+		return sessionValidation{expiresAt: time.Now().Add(time.Hour)}, nil
+	})
+	conn := dialTestWebSocket(t, h)
+	sendTestWebSocket(t, conn, fmt.Sprintf(`{"type":"authenticate","token":%q}`, testWebSocketToken))
+	expectWebSocketClose(t, conn, websocket.StatusPolicyViolation)
 }
 
 func TestWebSocketRevalidatesBeforeDispatch(t *testing.T) {
@@ -144,11 +153,11 @@ func TestWebSocketRevalidatesBeforeDispatch(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var calls atomic.Int32
-			h := newWebSocketHandler(func(context.Context, [sha256.Size]byte) (time.Time, error) {
+			h := newWebSocketHandler(func(context.Context, [sha256.Size]byte) (sessionValidation, error) {
 				if calls.Add(1) == 1 {
-					return time.Now().Add(time.Hour), nil
+					return sessionValidation{expiresAt: time.Now().Add(time.Hour), hasProfile: true}, nil
 				}
-				return time.Time{}, test.err
+				return sessionValidation{}, test.err
 			})
 			conn := dialTestWebSocket(t, h)
 			sendTestWebSocket(t, conn, fmt.Sprintf(`{"type":"authenticate","token":%q}`, testWebSocketToken))
@@ -197,9 +206,9 @@ func TestWebSocketIdleSweep(t *testing.T) {
 func TestWebSocketSessionExpiry(t *testing.T) {
 	expiry := time.Now().Add(time.Second)
 	var calls atomic.Int32
-	h := newWebSocketHandler(func(context.Context, [sha256.Size]byte) (time.Time, error) {
+	h := newWebSocketHandler(func(context.Context, [sha256.Size]byte) (sessionValidation, error) {
 		calls.Add(1)
-		return expiry, nil
+		return sessionValidation{expiresAt: expiry, hasProfile: true}, nil
 	})
 	conn := dialTestWebSocket(t, h)
 	sendTestWebSocket(t, conn, fmt.Sprintf(`{"type":"authenticate","token":%q}`, testWebSocketToken))
@@ -214,8 +223,8 @@ func TestWebSocketSessionExpiry(t *testing.T) {
 
 func TestWebSocketSweepClosesExpiredSession(t *testing.T) {
 	expiry := time.Now().Add(time.Second)
-	h := newWebSocketHandler(func(context.Context, [sha256.Size]byte) (time.Time, error) {
-		return expiry, nil
+	h := newWebSocketHandler(func(context.Context, [sha256.Size]byte) (sessionValidation, error) {
+		return sessionValidation{expiresAt: expiry, hasProfile: true}, nil
 	})
 	conn := dialTestWebSocket(t, h)
 	sendTestWebSocket(t, conn, fmt.Sprintf(`{"type":"authenticate","token":%q}`, testWebSocketToken))
@@ -292,6 +301,12 @@ func TestWebSocketSessionDatabase(t *testing.T) {
 			}
 			var session completeResponse
 			if err := json.Unmarshal(response.Body.Bytes(), &session); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(context.Background(),
+				`INSERT INTO profile (account_id, username, icon) VALUES ($1, 'trainer', 'default')`,
+				session.AccountID,
+			); err != nil {
 				t.Fatal(err)
 			}
 			conn := dialTestWebSocket(t, NewWebSocketHandler(pool))

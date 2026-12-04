@@ -25,7 +25,12 @@ const (
 	webSocketSweepInterval = 5 * time.Second
 )
 
-type sessionValidator func(context.Context, [sha256.Size]byte) (time.Time, error)
+type sessionValidation struct {
+	expiresAt  time.Time
+	hasProfile bool
+}
+
+type sessionValidator func(context.Context, [sha256.Size]byte) (sessionValidation, error)
 
 type webSocketSession struct {
 	expiresAt    time.Time
@@ -46,20 +51,24 @@ type WebSocketHandler struct {
 }
 
 func NewWebSocketHandler(pool *pgxpool.Pool) *WebSocketHandler {
-	return newWebSocketHandler(func(ctx context.Context, hash [sha256.Size]byte) (time.Time, error) {
+	return newWebSocketHandler(func(ctx context.Context, hash [sha256.Size]byte) (sessionValidation, error) {
 		if pool == nil {
-			return time.Time{}, errors.New("database pool is nil")
+			return sessionValidation{}, errors.New("database pool is nil")
 		}
-		var expiresAt time.Time
-		err := pool.QueryRow(ctx, `SELECT expires_at FROM session
-			WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > clock_timestamp()`, hash[:]).Scan(&expiresAt)
+		var result sessionValidation
+		err := pool.QueryRow(ctx, `SELECT s.expires_at, p.id IS NOT NULL
+			FROM session s
+			LEFT JOIN profile p ON p.account_id = s.account_id
+			WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()`,
+			hash[:],
+		).Scan(&result.expiresAt, &result.hasProfile)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return time.Time{}, nil
+			return sessionValidation{}, nil
 		}
 		if err != nil {
-			return time.Time{}, fmt.Errorf("validate session: %w", err)
+			return sessionValidation{}, fmt.Errorf("validate session: %w", err)
 		}
-		return expiresAt, nil
+		return result, nil
 	})
 }
 
@@ -169,7 +178,7 @@ func (h *WebSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *WebSocketHandler) checkSession(ctx context.Context, conn *websocket.Conn, hash [sha256.Size]byte) (time.Time, bool) {
 	queryCtx, cancel := context.WithTimeout(ctx, webSocketIOTimeout)
 	defer cancel()
-	expiresAt, err := h.validate(queryCtx, hash)
+	validation, err := h.validate(queryCtx, hash)
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.ErrorContext(ctx, "validate websocket session", "error", err)
@@ -177,11 +186,15 @@ func (h *WebSocketHandler) checkSession(ctx context.Context, conn *websocket.Con
 		}
 		return time.Time{}, false
 	}
-	if expiresAt.IsZero() || !time.Now().Before(expiresAt) {
+	if validation.expiresAt.IsZero() || !time.Now().Before(validation.expiresAt) {
 		closeWebSocket(conn, websocket.StatusPolicyViolation, "invalid session")
 		return time.Time{}, false
 	}
-	return expiresAt, true
+	if !validation.hasProfile {
+		closeWebSocket(conn, websocket.StatusPolicyViolation, "profile required")
+		return time.Time{}, false
+	}
+	return validation.expiresAt, true
 }
 
 func (h *WebSocketHandler) registerSession(session *webSocketSession) bool {

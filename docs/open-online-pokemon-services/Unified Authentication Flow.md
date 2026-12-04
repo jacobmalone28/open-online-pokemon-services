@@ -66,8 +66,9 @@ The handler validates the UUID and signature, applies the same 1 KiB body limit 
 1. Delete the matching challenge only if it has not expired, returning its stored public key.
 2. Verify the signature against the UUID string and stored public key.
 3. Insert an account for the public key, or look up the existing account if the unique constraint already exists.
-4. Generate a session token and store its SHA-256 hash with a one-hour expiry.
-5. Commit before returning credentials.
+4. Check whether the account has a profile.
+5. Generate a session token and store its SHA-256 hash with a one-hour expiry.
+6. Commit before returning credentials.
 
 An unknown or expired challenge and an invalid signature receive `401 Unauthorized`. Invalid request data receives `400 Bad Request`; database or other internal failures receive `500 Internal Server Error`. Completion responses set `Cache-Control: no-store` and `Pragma: no-cache`.
 
@@ -80,11 +81,12 @@ Successful response (`200 OK`):
   "account_id": "account-uuid",
   "access_token": "unpadded-base64url-session-token",
   "expires_at": 1796053600,
-  "is_new_account": true
+  "is_new_account": true,
+  "has_profile": false
 }
 ```
 
-`is_new_account` is `true` when this request created the account and `false` when it authenticated an existing account.
+`is_new_account` is `true` when this request created the account and `false` when it authenticated an existing account. `has_profile` reports whether the account is ready to use the application. A missing profile must be created before opening an application WebSocket connection.
 
 ## Implemented API
 
@@ -92,8 +94,12 @@ Successful response (`200 OK`):
 | ------ | ------------------------ | ------------------------------------------------------------------ |
 | POST   | `/api/v1/auth/challenge` | Create and persist a challenge for a public key                    |
 | POST   | `/api/v1/auth/complete`  | Verify a challenge, find or create an account, and issue a session |
+| GET    | `/api/v1/profile`         | Return the session account's profile, or `404` when absent        |
+| POST   | `/api/v1/profile`         | Create the session account's profile                               |
 
-These are the only authentication routes currently registered. Other methods on these paths are rejected. The session token can be used with the WebSocket endpoint described in [[Connection and Communication]].
+Profile requests require `Authorization: Bearer <access_token>`. `POST /api/v1/profile` accepts a strict JSON object containing `username` and `icon`; successful creation returns `201 Created`, and an existing profile returns `409 Conflict`. The server derives the account from the session and never accepts an account identifier from the client. Profile responses and missing-profile responses are not cacheable.
+
+Other methods on these paths are rejected. A session with a profile can be used with the WebSocket endpoint described in [[Connection and Communication]].
 
 ## PostgreSQL schema
 
@@ -118,6 +124,18 @@ Migrations create the following singularly named tables:
 |`updated_at`|TIMESTAMPTZ|Defaults to `CURRENT_TIMESTAMP`|
 
 The unique constraint on `public_key` prevents duplicate accounts, including concurrent registrations.
+
+### `profile`
+
+|Column|Type|Behavior|
+|---|---|---|
+|`id`|UUID|Primary key, generated with `gen_random_uuid()`|
+|`account_id`|UUID|Required unique foreign key to `account.id`|
+|`username`|TEXT|Required, nonblank, at most 32 characters|
+|`icon`|TEXT|Required, nonblank client-side icon identifier|
+|`created_at`|TIMESTAMPTZ|Creation time, defaults to `CURRENT_TIMESTAMP`|
+
+An account can have at most one profile. Authentication reports profile readiness but does not create a profile. Icon identifiers are not yet validated against a catalog; the client assets and allowed identifiers still need to be defined.
 
 ### `session`
 
