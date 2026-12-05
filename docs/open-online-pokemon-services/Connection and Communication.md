@@ -37,3 +37,19 @@ Response:
 Clients should send a heartbeat approximately every 30 seconds when otherwise idle, with jitter to spread traffic, and reconnect if a pong does not arrive. Heartbeats do not query the database: a pong confirms only that the connection is alive, not that the session remains valid. The server closes connections after 120 seconds without an application message. Clients should tolerate disconnects caused by background throttling or network interruptions.
 
 Malformed messages receive `{"type":"error","error":"invalid_message"}`; unknown types receive `{"type":"error","error":"unsupported_message_type"}`. Neither closes an otherwise valid connection. Additional message types can be added to the dispatcher. Binary application messages close the connection with status `1003`. The server closes active connections during shutdown.
+
+## Server notifications
+
+Authenticated WebSocket connections can receive server-initiated social notifications. These messages are separate from responses to client messages:
+
+```json
+{"type":"friend_request","account_id":"requester-account-uuid"}
+{"type":"friend_added","account_id":"friend-account-uuid"}
+{"type":"friend_removed","account_id":"friend-account-uuid"}
+{"type":"friend_online","account_id":"friend-account-uuid"}
+{"type":"friend_offline","account_id":"friend-account-uuid"}
+```
+
+An account is online while at least one authenticated connection remains open. `friend_online` is sent for its first connection, and `friend_offline` is sent when its final connection closes, including expiry and idle-timeout closures. Clients should fetch `GET /api/v1/friends` after connecting to obtain the initial presence state; pushed notifications keep that state current.
+
+Writes to each connection are serialised. The current presence registry is local to one server process, so deployments with multiple instances require a shared notification channel.

@@ -84,6 +84,31 @@ func TestRoutesProfile(t *testing.T) {
 	}
 }
 
+func TestRoutesFriends(t *testing.T) {
+	for _, test := range []struct {
+		method string
+		path   string
+		status int
+	}{
+		{http.MethodGet, "/api/v1/friends", http.StatusUnauthorized},
+		{http.MethodDelete, "/api/v1/friends/00000000-0000-0000-0000-000000000001", http.StatusUnauthorized},
+		{http.MethodGet, "/api/v1/friends/requests", http.StatusUnauthorized},
+		{http.MethodPost, "/api/v1/friends/requests", http.StatusUnauthorized},
+		{http.MethodPost, "/api/v1/friends/requests/00000000-0000-0000-0000-000000000001/accept", http.StatusUnauthorized},
+		{http.MethodDelete, "/api/v1/friends/requests/00000000-0000-0000-0000-000000000001", http.StatusUnauthorized},
+		{http.MethodPut, "/api/v1/friends", http.StatusMethodNotAllowed},
+	} {
+		t.Run(test.method+" "+test.path, func(t *testing.T) {
+			request := httptest.NewRequest(test.method, test.path, nil)
+			response := httptest.NewRecorder()
+			testRoutes().ServeHTTP(response, request)
+			if response.Code != test.status {
+				t.Errorf("status = %d, want %d", response.Code, test.status)
+			}
+		})
+	}
+}
+
 func TestRoutesWebSocket(t *testing.T) {
 	for _, test := range []struct {
 		method string

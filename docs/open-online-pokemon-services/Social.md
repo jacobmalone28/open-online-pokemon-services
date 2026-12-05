@@ -16,7 +16,7 @@ Friends are added by account ID. Requests require acceptance.
 - Sending a request to an account that has already sent you one accepts it instead.
 - Sending a duplicate request, or a request to an existing friend, is a conflict. Sending to yourself is invalid.
 - Declining or cancelling a request deletes it.
-- The number of friends and pending requests per account is capped to bound notification fan-out.
+- The number of friends and pending requests per account is capped at 200 each to bound notification fan-out.
 
 ## HTTP API
 
@@ -42,7 +42,7 @@ Presence is on by default for all friends.
 - When its last connection closes, including idle and expiry sweeps, they receive `{"type":"friend_offline","account_id":"..."}`.
 - Additional connections of an already-online account send nothing.
 - Each connection has serialised writes so other connections can push to it.
-- Offline events may be debounced by a few seconds so a quick reconnect does not flap.
+- Offline events are sent immediately so a quick reconnect appears as offline followed by online.
 - Receiving a request sends `friend_request` to the target. Accepting sends `friend_added`, and removing sends `friend_removed`, to both accounts. These also update which accounts receive presence events.
 - The registry is single-instance. Running multiple instances would need a shared channel such as Postgres `LISTEN/NOTIFY`.
 - A later setting may allow appearing offline.

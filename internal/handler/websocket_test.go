@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -15,12 +16,17 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var testWebSocketToken = base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 
 func validWebSocketSession(context.Context, [sha256.Size]byte) (sessionValidation, error) {
-	return sessionValidation{expiresAt: time.Now().Add(time.Hour), hasProfile: true}, nil
+	return sessionValidation{
+		accountID:  pgtype.UUID{Bytes: [16]byte{1}, Valid: true},
+		expiresAt:  time.Now().Add(time.Hour),
+		hasProfile: true,
+	}, nil
 }
 
 func dialTestWebSocket(t *testing.T, h *WebSocketHandler) *websocket.Conn {
@@ -218,6 +224,107 @@ func TestWebSocketSessionExpiry(t *testing.T) {
 	expectWebSocketClose(t, conn, websocket.StatusPolicyViolation)
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("session validations = %d, want 1", got)
+	}
+}
+
+func TestWebSocketPresenceRegistry(t *testing.T) {
+	firstToken := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))
+	secondToken := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{2}, 32))
+	firstHash := sha256.Sum256([]byte(firstToken))
+	secondHash := sha256.Sum256([]byte(secondToken))
+	firstAccount := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	secondAccount := pgtype.UUID{Bytes: [16]byte{2}, Valid: true}
+	h := newWebSocketHandlerWithFriends(func(_ context.Context, hash [sha256.Size]byte) (sessionValidation, error) {
+		accountID := firstAccount
+		if hash == secondHash {
+			accountID = secondAccount
+		} else if hash != firstHash {
+			return sessionValidation{}, errors.New("unexpected token hash")
+		}
+		return sessionValidation{
+			accountID:  accountID,
+			expiresAt:  time.Now().Add(time.Hour),
+			hasProfile: true,
+		}, nil
+	}, func(_ context.Context, accountID pgtype.UUID) ([]pgtype.UUID, error) {
+		if accountID == firstAccount {
+			return []pgtype.UUID{secondAccount}, nil
+		}
+		return []pgtype.UUID{firstAccount}, nil
+	})
+
+	authenticate := func(token string) *websocket.Conn {
+		conn := dialTestWebSocket(t, h)
+		sendTestWebSocket(t, conn, fmt.Sprintf(`{"type":"authenticate","token":%q}`, token))
+		if got := readTestWebSocket(t, conn); got.Type != "authenticated" {
+			t.Fatalf("authentication response = %+v", got)
+		}
+		return conn
+	}
+
+	firstConnection := authenticate(firstToken)
+	duplicateConnection := authenticate(firstToken)
+	otherConnection := authenticate(secondToken)
+	if !h.isOnline(firstAccount) || !h.isOnline(secondAccount) {
+		t.Fatal("authenticated accounts are not online")
+	}
+	onlineNotification := webSocketResponse{Type: "friend_online", AccountID: secondAccount.String()}
+	for _, conn := range []*websocket.Conn{firstConnection, duplicateConnection} {
+		if got := readTestWebSocket(t, conn); got != onlineNotification {
+			t.Errorf("online notification = %+v, want %+v", got, onlineNotification)
+		}
+	}
+
+	notification := webSocketResponse{Type: "friend_online", AccountID: secondAccount.String()}
+	if err := h.notifyAccount(context.Background(), firstAccount, notification); err != nil {
+		t.Fatal(err)
+	}
+	for _, conn := range []*websocket.Conn{firstConnection, duplicateConnection} {
+		if got := readTestWebSocket(t, conn); got != notification {
+			t.Errorf("notification = %+v, want %+v", got, notification)
+		}
+	}
+
+	if err := firstConnection.CloseNow(); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyWebSocketCondition(t, func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return len(h.accounts[firstAccount]) == 1
+	})
+	if !h.isOnline(firstAccount) {
+		t.Fatal("account went offline while another connection remained")
+	}
+
+	if err := duplicateConnection.CloseNow(); err != nil {
+		t.Fatal(err)
+	}
+	eventuallyWebSocketCondition(t, func() bool { return !h.isOnline(firstAccount) })
+	if !h.isOnline(secondAccount) {
+		t.Fatal("closing one account changed another account's presence")
+	}
+	offlineNotification := webSocketResponse{Type: "friend_offline", AccountID: firstAccount.String()}
+	for {
+		got := readTestWebSocket(t, otherConnection)
+		if got == offlineNotification {
+			break
+		}
+		if got.Type != "friend_online" || got.AccountID != firstAccount.String() {
+			t.Errorf("unexpected notification = %+v, want %+v", got, offlineNotification)
+			break
+		}
+	}
+}
+
+func eventuallyWebSocketCondition(t *testing.T, condition func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for !condition() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition was not met")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
