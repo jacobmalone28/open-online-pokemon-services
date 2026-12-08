@@ -36,7 +36,7 @@ func challengeHandler(pool *pgxpool.Pool) http.Handler {
 			return
 		}
 
-		expiresAt := time.Now().Add(5 * time.Minute)
+		expiresAt := time.Now().Add(ChallengeLifetime)
 
 		if pool == nil {
 			slog.ErrorContext(r.Context(), "persist authentication challenge", "error", "database pool is nil")

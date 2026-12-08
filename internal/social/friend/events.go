@@ -13,6 +13,14 @@ import (
 
 type friendLookup func(context.Context, pgtype.UUID) ([]pgtype.UUID, error)
 
+const (
+	EventFriendOnline  = "friend_online"
+	EventFriendOffline = "friend_offline"
+	EventFriendRequest = "friend_request"
+	EventFriendAdded   = "friend_added"
+	EventFriendRemoved = "friend_removed"
+)
+
 func friendIDs(pool *pgxpool.Pool) friendLookup {
 	return func(ctx context.Context, accountID pgtype.UUID) ([]pgtype.UUID, error) {
 		if pool == nil {
@@ -47,9 +55,9 @@ func presenceNotifier(hub *realtime.Hub, lookup friendLookup) realtime.PresenceL
 			slog.ErrorContext(ctx, "find friends for presence notification", "error", err)
 			return
 		}
-		eventType := "friend_offline"
+		eventType := EventFriendOffline
 		if online {
-			eventType = "friend_online"
+			eventType = EventFriendOnline
 		}
 		message := realtime.Message{Type: eventType, AccountID: accountID.String()}
 		for _, friendID := range friendIDs {

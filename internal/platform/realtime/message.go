@@ -8,6 +8,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const (
+	MessageTypeAuthenticate  = "authenticate"
+	MessageTypeAuthenticated = "authenticated"
+	MessageTypePing          = "ping"
+	MessageTypePong          = "pong"
+	MessageTypeError         = "error"
+
+	ErrorCodeInvalidMessage         = "invalid_message"
+	ErrorCodeUnsupportedMessageType = "unsupported_message_type"
+)
+
 // Message is the envelope for simple server messages. Features with richer
 // payloads send their own JSON-encodable types carrying a "type" field.
 type Message struct {
@@ -19,7 +30,7 @@ type Message struct {
 // ErrorMessage reports an application-level error without closing the
 // connection. code is snake_case.
 func ErrorMessage(code string) Message {
-	return Message{Type: "error", Error: code}
+	return Message{Type: MessageTypeError, Error: code}
 }
 
 // MessageHandler handles one client message type for an authenticated account
@@ -31,7 +42,7 @@ type MessageHandler func(ctx context.Context, accountID pgtype.UUID, data []byte
 // type is reserved or already registered. Call it before the hub serves
 // requests.
 func (h *Hub) Handle(messageType string, handler MessageHandler) {
-	if messageType == "" || messageType == "authenticate" || messageType == "ping" {
+	if messageType == "" || messageType == MessageTypeAuthenticate || messageType == MessageTypePing {
 		panic(fmt.Sprintf("realtime: message type %q is reserved", messageType))
 	}
 	h.mu.Lock()
@@ -46,7 +57,7 @@ func isHeartbeat(data []byte) bool {
 	var message struct {
 		Type string `json:"type"`
 	}
-	return json.Unmarshal(data, &message) == nil && message.Type == "ping"
+	return json.Unmarshal(data, &message) == nil && message.Type == MessageTypePing
 }
 
 func (h *Hub) dispatch(ctx context.Context, accountID pgtype.UUID, data []byte) any {
@@ -54,16 +65,16 @@ func (h *Hub) dispatch(ctx context.Context, accountID pgtype.UUID, data []byte) 
 		Type string `json:"type"`
 	}
 	if err := json.Unmarshal(data, &message); err != nil || message.Type == "" {
-		return ErrorMessage("invalid_message")
+		return ErrorMessage(ErrorCodeInvalidMessage)
 	}
-	if message.Type == "ping" {
-		return Message{Type: "pong"}
+	if message.Type == MessageTypePing {
+		return Message{Type: MessageTypePong}
 	}
 	h.mu.Lock()
 	handler := h.handlers[message.Type]
 	h.mu.Unlock()
 	if handler == nil {
-		return ErrorMessage("unsupported_message_type")
+		return ErrorMessage(ErrorCodeUnsupportedMessageType)
 	}
 	return handler(ctx, accountID, data)
 }

@@ -30,6 +30,16 @@ type DatabaseConfig struct {
 	SSLMode  string
 }
 
+const (
+	defaultCleanupInterval = 5 * time.Minute
+	defaultHTTPPort        = 8080
+	defaultDatabasePort    = 5432
+	defaultDatabaseHost    = "localhost"
+	defaultDatabaseUser    = "postgres"
+	defaultDatabaseName    = "postgres"
+	defaultDatabaseSSLMode = "prefer"
+)
+
 func (c DatabaseConfig) ConnectionString() string {
 	databaseURL := &url.URL{
 		Scheme: "postgres",
@@ -46,18 +56,18 @@ func (c DatabaseConfig) ConnectionString() string {
 
 func Load() (Config, error) {
 	cfg := Config{
-		CleanupInterval: 5 * time.Minute,
+		CleanupInterval: defaultCleanupInterval,
 		HTTP: HTTPConfig{
 			Host: os.Getenv("OOPS_HOST"),
-			Port: 8080,
+			Port: defaultHTTPPort,
 		},
 		Database: DatabaseConfig{
-			Host:     envOrDefault("DB_URL", "localhost"),
-			Port:     5432,
-			User:     envOrDefault("DB_USER", "postgres"),
+			Host:     envOrDefault("DB_URL", defaultDatabaseHost),
+			Port:     defaultDatabasePort,
+			User:     envOrDefault("DB_USER", defaultDatabaseUser),
 			Password: os.Getenv("DB_PASSWORD"),
-			Name:     envOrDefault("DB_NAME", "postgres"),
-			SSLMode:  envOrDefault("DB_SSL_MODE", "prefer"),
+			Name:     envOrDefault("DB_NAME", defaultDatabaseName),
+			SSLMode:  envOrDefault("DB_SSL_MODE", defaultDatabaseSSLMode),
 		},
 	}
 

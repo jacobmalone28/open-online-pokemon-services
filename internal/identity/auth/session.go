@@ -13,26 +13,31 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/httpx"
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/realtime"
 )
 
 var errInvalidSession = errors.New("invalid or expired session")
 
+const (
+	bearerPrefix      = httpx.BearerScheme + " "
+	sessionTokenBytes = 32
+)
+
 func sessionTokenHash(token string) ([sha256.Size]byte, error) {
 	tokenBytes, err := base64.RawURLEncoding.DecodeString(token)
-	if err != nil || len(tokenBytes) != 32 || base64.RawURLEncoding.EncodeToString(tokenBytes) != token {
+	if err != nil || len(tokenBytes) != sessionTokenBytes || base64.RawURLEncoding.EncodeToString(tokenBytes) != token {
 		return [sha256.Size]byte{}, errInvalidSession
 	}
 	return sha256.Sum256([]byte(token)), nil
 }
 
 func bearerSessionToken(r *http.Request) (string, error) {
-	authorization := r.Header.Get("Authorization")
-	const prefix = "Bearer "
-	if !strings.HasPrefix(authorization, prefix) {
+	authorization := r.Header.Get(httpx.AuthorizationHeader)
+	if !strings.HasPrefix(authorization, bearerPrefix) {
 		return "", errInvalidSession
 	}
-	token := strings.TrimPrefix(authorization, prefix)
+	token := strings.TrimPrefix(authorization, bearerPrefix)
 	if token == "" || strings.ContainsAny(token, " \t") {
 		return "", errInvalidSession
 	}

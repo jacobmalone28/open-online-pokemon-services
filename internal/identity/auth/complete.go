@@ -118,13 +118,13 @@ func completeAuthentication(ctx context.Context, pool *pgxpool.Pool, challengeID
 			return fmt.Errorf("check account profile: %w", err)
 		}
 
-		tokenBytes := make([]byte, 32)
+		tokenBytes := make([]byte, sessionTokenBytes)
 		if _, err := rand.Read(tokenBytes); err != nil {
 			return fmt.Errorf("generate session token: %w", err)
 		}
 		token := base64.RawURLEncoding.EncodeToString(tokenBytes)
 		tokenHash := sha256.Sum256([]byte(token))
-		expiresAt := time.Now().Add(time.Hour).Truncate(time.Second)
+		expiresAt := time.Now().Add(SessionLifetime).Truncate(time.Second)
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO session (account_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
 			accountID, tokenHash[:], expiresAt,

@@ -29,6 +29,11 @@ type friendRequestListResponse struct {
 	Outgoing []friendRequestResponse `json:"outgoing"`
 }
 
+const (
+	friendRequestStatusPending  = "pending"
+	friendRequestStatusAccepted = "accepted"
+)
+
 func friendRequestHandler(pool *pgxpool.Pool, hub *realtime.Hub) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		httpx.NoStore(w)
@@ -148,12 +153,12 @@ func sendFriendRequest(w http.ResponseWriter, r *http.Request, pool *pgxpool.Poo
 	}
 
 	status := http.StatusCreated
-	eventType := "friend_request"
-	statusText := "pending"
+	eventType := EventFriendRequest
+	statusText := friendRequestStatusPending
 	if accepted {
 		status = http.StatusOK
-		eventType = "friend_added"
-		statusText = "accepted"
+		eventType = EventFriendAdded
+		statusText = friendRequestStatusAccepted
 		notifyEvent(r.Context(), hub, accountID, eventType, targetID)
 	}
 	notifyEvent(r.Context(), hub, targetID, eventType, accountID)
@@ -262,8 +267,8 @@ func acceptFriendRequest(w http.ResponseWriter, r *http.Request, pool *pgxpool.P
 		return
 	}
 
-	notifyEvent(r.Context(), hub, accountID, "friend_added", requesterID)
-	notifyEvent(r.Context(), hub, requesterID, "friend_added", accountID)
+	notifyEvent(r.Context(), hub, accountID, EventFriendAdded, requesterID)
+	notifyEvent(r.Context(), hub, requesterID, EventFriendAdded, accountID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

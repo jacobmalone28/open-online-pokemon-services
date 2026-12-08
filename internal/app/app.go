@@ -21,6 +21,11 @@ import (
 var connectDatabase = db.Connect
 var migrateDatabase = db.Migrate
 
+const (
+	readHeaderTimeout = 5 * time.Second
+	shutdownTimeout   = 10 * time.Second
+)
+
 type app struct {
 	db          *pgxpool.Pool
 	logger      *slog.Logger
@@ -67,7 +72,7 @@ func Start(ctx context.Context, cfg *config.Config) error {
 		httpServer: &http.Server{
 			Addr:              net.JoinHostPort(cfg.HTTP.Host, strconv.Itoa(cfg.HTTP.Port)),
 			Handler:           services.Routes,
-			ReadHeaderTimeout: 5 * time.Second,
+			ReadHeaderTimeout: readHeaderTimeout,
 		},
 	}
 	defer application.Close()
@@ -107,7 +112,7 @@ func (a *app) run(ctx context.Context, cleanupInterval time.Duration) error {
 		}
 		return fmt.Errorf("serve HTTP: %w", err)
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 
 		if err := a.httpServer.Shutdown(shutdownCtx); err != nil {

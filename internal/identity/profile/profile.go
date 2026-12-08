@@ -3,6 +3,7 @@ package profile
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -25,6 +26,9 @@ type profileResponse struct {
 	Icon      string    `json:"icon"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+const maxUsernameLength = 32
+const postgresUniqueViolation = "23505"
 
 func Register(s *platform.Services) {
 	handler := profileHandler(s.DB)
@@ -106,8 +110,8 @@ func createProfile(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, a
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
-	if strings.TrimSpace(request.Username) == "" || utf8.RuneCountInString(request.Username) > 32 {
-		http.Error(w, "username must contain a non-whitespace character and be at most 32 characters", http.StatusBadRequest)
+	if strings.TrimSpace(request.Username) == "" || utf8.RuneCountInString(request.Username) > maxUsernameLength {
+		http.Error(w, fmt.Sprintf("username must contain a non-whitespace character and be at most %d characters", maxUsernameLength), http.StatusBadRequest)
 		return
 	}
 	if strings.TrimSpace(request.Icon) == "" {
@@ -123,7 +127,7 @@ func createProfile(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, a
 	).Scan(&id, &profile.Username, &profile.Icon, &profile.CreatedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		if errors.As(err, &pgErr) && pgErr.Code == postgresUniqueViolation {
 			http.Error(w, "profile already exists", http.StatusConflict)
 			return
 		}

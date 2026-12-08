@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,10 +15,22 @@ import (
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/httpx"
 )
 
+const (
+	ChallengeLifetime = 5 * time.Minute
+	SessionLifetime   = time.Hour
+)
+
 var cleanupJobs = []cleanup.Job{
-	{Name: "challenge", Query: "DELETE FROM challenge WHERE expires_at <= clock_timestamp()"},
-	{Name: "session", Query: "DELETE FROM session WHERE expires_at <= clock_timestamp()"},
+	{Name: challengeCleanupName, Query: cleanupChallengeQuery},
+	{Name: sessionCleanupName, Query: cleanupSessionQuery},
 }
+
+const (
+	challengeCleanupName  = "challenge"
+	sessionCleanupName    = "session"
+	cleanupChallengeQuery = "DELETE FROM challenge WHERE expires_at <= clock_timestamp()"
+	cleanupSessionQuery   = "DELETE FROM session WHERE expires_at <= clock_timestamp()"
+)
 
 func Register(s *platform.Services) {
 	s.Routes.Handle("POST /api/v1/auth/challenge", challengeHandler(s.DB))

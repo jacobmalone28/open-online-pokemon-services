@@ -109,12 +109,12 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Type  string `json:"type"`
 		Token string `json:"token"`
 	}
-	if messageType != websocket.MessageText || json.Unmarshal(data, &auth) != nil || auth.Type != "authenticate" {
+	if messageType != websocket.MessageText || json.Unmarshal(data, &auth) != nil || auth.Type != MessageTypeAuthenticate {
 		closeWebSocket(conn, websocket.StatusPolicyViolation, "authentication required")
 		return
 	}
 	token, err := base64.RawURLEncoding.DecodeString(auth.Token)
-	if err != nil || len(token) != 32 || base64.RawURLEncoding.EncodeToString(token) != auth.Token {
+	if err != nil || len(token) != sha256.Size || base64.RawURLEncoding.EncodeToString(token) != auth.Token {
 		closeWebSocket(conn, websocket.StatusPolicyViolation, "invalid session")
 		return
 	}
@@ -140,7 +140,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.notifyPresence(ctx, session.accountID, false)
 		}
 	}()
-	if err := session.write(ctx, Message{Type: "authenticated"}); err != nil {
+	if err := session.write(ctx, Message{Type: MessageTypeAuthenticated}); err != nil {
 		slog.DebugContext(ctx, "write websocket authentication response", "error", err)
 		return
 	}
@@ -165,7 +165,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if messageType == websocket.MessageText && isHeartbeat(data) {
-			if err := session.write(ctx, Message{Type: "pong"}); err != nil {
+			if err := session.write(ctx, Message{Type: MessageTypePong}); err != nil {
 				slog.DebugContext(ctx, "write websocket heartbeat response", "error", err)
 				return
 			}

@@ -119,8 +119,8 @@ func removeFriend(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, hu
 		return
 	}
 	if command.RowsAffected() > 0 {
-		notifyEvent(r.Context(), hub, accountID, "friend_removed", friendID)
-		notifyEvent(r.Context(), hub, friendID, "friend_removed", accountID)
+		notifyEvent(r.Context(), hub, accountID, EventFriendRemoved, friendID)
+		notifyEvent(r.Context(), hub, friendID, EventFriendRemoved, accountID)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
