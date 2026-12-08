@@ -1,4 +1,4 @@
-package handler
+package auth
 
 import (
 	"bytes"
@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/testdb"
 )
 
 func TestCompleteValidatesRequest(t *testing.T) {
@@ -45,7 +46,7 @@ func TestCompleteValidatesRequest(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/complete", strings.NewReader(test.body))
 			response := httptest.NewRecorder()
-			CompleteHandler(nil).ServeHTTP(response, request)
+			completeHandler(nil).ServeHTTP(response, request)
 			if response.Code != test.code {
 				t.Fatalf("status = %d, want %d; body = %s", response.Code, test.code, response.Body)
 			}
@@ -66,7 +67,7 @@ func createSignedChallenge(t *testing.T, pool *pgxpool.Pool, privateKey ed25519.
 	}
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/challenge", bytes.NewReader(body))
 	response := httptest.NewRecorder()
-	ChallengeHandler(pool).ServeHTTP(response, request)
+	challengeHandler(pool).ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
 		t.Fatalf("challenge status = %d; body = %s", response.Code, response.Body)
 	}
@@ -84,7 +85,7 @@ func sendCompletion(pool *pgxpool.Pool, challengeID, signature string) *httptest
 	body := fmt.Sprintf(`{"challenge_id":%q,"signature":%q}`, challengeID, signature)
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/complete", strings.NewReader(body))
 	response := httptest.NewRecorder()
-	CompleteHandler(pool).ServeHTTP(response, request)
+	completeHandler(pool).ServeHTTP(response, request)
 	return response
 }
 
@@ -98,7 +99,7 @@ func newSigningKey(t *testing.T) ed25519.PrivateKey {
 }
 
 func TestCompleteRegistersAndAuthenticatesAccount(t *testing.T) {
-	pool := newTestDatabase(t)
+	pool := testdb.New(t)
 	key := newSigningKey(t)
 	var accountID, previousToken string
 	for attempt := 0; attempt < 2; attempt++ {
@@ -158,7 +159,7 @@ func TestCompleteRegistersAndAuthenticatesAccount(t *testing.T) {
 func TestCompleteRejectsInvalidChallenges(t *testing.T) {
 	for _, kind := range []string{"unknown", "expired", "wrong signature"} {
 		t.Run(kind, func(t *testing.T) {
-			pool := newTestDatabase(t)
+			pool := testdb.New(t)
 			challengeID, signature := createSignedChallenge(t, pool, newSigningKey(t))
 			switch kind {
 			case "unknown":
@@ -190,7 +191,7 @@ func TestCompleteRejectsInvalidChallenges(t *testing.T) {
 }
 
 func TestCompleteRollsBackOnSessionFailure(t *testing.T) {
-	pool := newTestDatabase(t)
+	pool := testdb.New(t)
 	challengeID, signature := createSignedChallenge(t, pool, newSigningKey(t))
 	if _, err := pool.Exec(context.Background(),
 		"ALTER TABLE session ADD CONSTRAINT reject_test_session CHECK (false)",
@@ -221,7 +222,7 @@ func TestCompleteRollsBackOnSessionFailure(t *testing.T) {
 func TestCompleteConcurrentRequests(t *testing.T) {
 	for _, sameChallenge := range []bool{true, false} {
 		t.Run(fmt.Sprintf("same_challenge=%v", sameChallenge), func(t *testing.T) {
-			pool := newTestDatabase(t)
+			pool := testdb.New(t)
 			key := newSigningKey(t)
 			challengeID, signature := createSignedChallenge(t, pool, key)
 			otherChallengeID, otherSignature := challengeID, signature

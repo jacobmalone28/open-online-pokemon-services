@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jacobmalone28/open-online-pokemon-services/internal/config"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/config"
 )
 
 func TestSetLogLevel(t *testing.T) {

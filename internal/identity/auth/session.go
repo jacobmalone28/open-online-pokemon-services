@@ -1,4 +1,4 @@
-package handler
+package auth
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/realtime"
 )
 
 var errInvalidSession = errors.New("invalid or expired session")
@@ -59,4 +60,27 @@ func authenticateSession(ctx context.Context, pool *pgxpool.Pool, token string) 
 		return pgtype.UUID{}, time.Time{}, fmt.Errorf("authenticate session: %w", err)
 	}
 	return accountID, expiresAt, nil
+}
+
+// SessionValidator returns the session lookup used by the WebSocket endpoint.
+func SessionValidator(pool *pgxpool.Pool) realtime.SessionValidator {
+	return func(ctx context.Context, hash [sha256.Size]byte) (realtime.Session, error) {
+		if pool == nil {
+			return realtime.Session{}, errors.New("database pool is nil")
+		}
+		var session realtime.Session
+		err := pool.QueryRow(ctx, `SELECT s.account_id, s.expires_at, p.id IS NOT NULL
+			FROM session s
+			LEFT JOIN profile p ON p.account_id = s.account_id
+			WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()`,
+			hash[:],
+		).Scan(&session.AccountID, &session.ExpiresAt, &session.HasProfile)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return realtime.Session{}, nil
+		}
+		if err != nil {
+			return realtime.Session{}, fmt.Errorf("validate session: %w", err)
+		}
+		return session, nil
+	}
 }

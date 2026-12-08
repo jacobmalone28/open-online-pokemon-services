@@ -4,12 +4,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/jacobmalone28/open-online-pokemon-services/internal/handler"
 )
 
 func testRoutes() http.Handler {
-	return routes(nil, handler.NewWebSocketHandler(nil))
+	return newServices(nil).Routes
 }
 
 func TestRoutesChallenge(t *testing.T) {
@@ -81,6 +79,17 @@ func TestRoutesProfile(t *testing.T) {
 				t.Errorf("status = %d, want %d", response.Code, test.status)
 			}
 		})
+	}
+
+	request := httptest.NewRequest(
+		http.MethodGet,
+		"/api/v1/profile/00000000-0000-0000-0000-000000000001",
+		nil,
+	)
+	response := httptest.NewRecorder()
+	testRoutes().ServeHTTP(response, request)
+	if response.Code != http.StatusUnauthorized {
+		t.Errorf("GET profile by account status = %d, want %d", response.Code, http.StatusUnauthorized)
 	}
 }
 

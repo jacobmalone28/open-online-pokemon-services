@@ -8,7 +8,7 @@ import (
 	"syscall"
 
 	"github.com/jacobmalone28/open-online-pokemon-services/internal/app"
-	"github.com/jacobmalone28/open-online-pokemon-services/internal/config"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/config"
 	"github.com/joho/godotenv"
 )
 

@@ -33,6 +33,13 @@ All endpoints require a session token and a profile.
 
 Unknown accounts and accounts without a profile return `404`.
 
+## Profiles
+
+`GET /api/v1/profile` returns the authenticated account's profile.
+`GET /api/v1/profile/{account_id}` returns another account's profile and
+requires a valid session. Account IDs are UUIDs; malformed IDs return `400`
+and unknown accounts or accounts without a profile return `404`.
+
 ## Presence
 
 Presence is on by default for all friends.

@@ -1,9 +1,8 @@
-package handler
+// Package profile manages the public trainer profile attached to an account.
+package profile
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -14,6 +13,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/identity/auth"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/httpx"
 )
 
 type profileResponse struct {
@@ -24,29 +26,54 @@ type profileResponse struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-func ProfileHandler(pool *pgxpool.Pool) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Pragma", "no-cache")
+func Register(s *platform.Services) {
+	handler := profileHandler(s.DB)
+	s.Routes.Handle("GET /api/v1/profile", handler)
+	s.Routes.Handle("GET /api/v1/profile/{account_id}", handler)
+	s.Routes.Handle("POST /api/v1/profile", handler)
+}
 
-		token, err := bearerSessionToken(r)
-		if err != nil {
-			unauthorized(w)
-			return
-		}
-		accountID, _, err := authenticateSession(r.Context(), pool, token)
-		if err == errInvalidSession {
-			unauthorized(w)
-			return
-		}
-		if err != nil {
-			slog.ErrorContext(r.Context(), "authenticate profile request", "error", err)
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+// Require authenticates the request and checks that the account has a
+// profile. On failure it writes the 401, 403 or 500 response and returns false.
+func Require(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) (pgtype.UUID, bool) {
+	accountID, ok := auth.Authenticate(w, r, pool)
+	if !ok {
+		return pgtype.UUID{}, false
+	}
+	var hasProfile bool
+	if err := pool.QueryRow(r.Context(), `SELECT EXISTS (
+		SELECT 1 FROM profile WHERE account_id = $1
+	)`, accountID).Scan(&hasProfile); err != nil {
+		slog.ErrorContext(r.Context(), "check profile", "error", err)
+		httpx.InternalError(w)
+		return pgtype.UUID{}, false
+	}
+	if !hasProfile {
+		http.Error(w, "profile required", http.StatusForbidden)
+		return pgtype.UUID{}, false
+	}
+	return accountID, true
+}
+
+func profileHandler(pool *pgxpool.Pool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httpx.NoStore(w)
+
+		accountID, ok := auth.Authenticate(w, r, pool)
+		if !ok {
 			return
 		}
 
 		switch r.Method {
 		case http.MethodGet:
+			if requestedID := r.PathValue("account_id"); requestedID != "" {
+				otherID, ok := httpx.ParseAccountID(w, requestedID)
+				if !ok {
+					return
+				}
+				readProfile(w, r, pool, otherID)
+				return
+			}
 			readProfile(w, r, pool, accountID)
 		case http.MethodPost:
 			createProfile(w, r, pool, accountID)
@@ -64,10 +91,10 @@ func readProfile(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, acc
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "read profile", "error", err)
-		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		httpx.InternalError(w)
 		return
 	}
-	writeProfile(w, r, http.StatusOK, profile)
+	httpx.WriteJSON(w, r, http.StatusOK, profile)
 }
 
 func createProfile(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID) {
@@ -75,13 +102,7 @@ func createProfile(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, a
 		Username string `json:"username"`
 		Icon     string `json:"icon"`
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
-		return
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+	if err := httpx.DecodeJSON(w, r, &request); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
@@ -107,12 +128,12 @@ func createProfile(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, a
 			return
 		}
 		slog.ErrorContext(r.Context(), "create profile", "error", err)
-		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		httpx.InternalError(w)
 		return
 	}
 	profile.ID = id.String()
 	profile.AccountID = accountID.String()
-	writeProfile(w, r, http.StatusCreated, profile)
+	httpx.WriteJSON(w, r, http.StatusCreated, profile)
 }
 
 func findProfile(r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID) (profileResponse, error) {
@@ -125,17 +146,4 @@ func findProfile(r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID) (pr
 	profile.ID = id.String()
 	profile.AccountID = accountID.String()
 	return profile, err
-}
-
-func writeProfile(w http.ResponseWriter, r *http.Request, status int, profile profileResponse) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(profile); err != nil {
-		slog.ErrorContext(r.Context(), "encode profile response", "error", err)
-	}
-}
-
-func unauthorized(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", "Bearer")
-	http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 }

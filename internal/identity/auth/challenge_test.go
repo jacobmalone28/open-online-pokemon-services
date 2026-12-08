@@ -1,4 +1,4 @@
-package handler
+package auth
 
 import (
 	"bytes"
@@ -7,128 +7,19 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jacobmalone28/open-online-pokemon-services/internal/cleanup"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/cleanup"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/testdb"
 )
 
-func newTestDatabase(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	databaseURL := os.Getenv("TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("set TEST_DATABASE_URL to run the PostgreSQL integration test")
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	t.Cleanup(cancel)
-
-	admin, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(admin.Close)
-
-	schema := fmt.Sprintf("challenge_test_%d", time.Now().UnixNano())
-	quotedSchema := pgx.Identifier{schema}.Sanitize()
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+quotedSchema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cleanupCancel()
-		if _, err := admin.Exec(cleanupCtx, "DROP SCHEMA "+quotedSchema+" CASCADE"); err != nil {
-			t.Errorf("clean up test schema: %v", err)
-		}
-	})
-
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.ConnConfig.RuntimeParams["search_path"] = schema
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-
-	migrations, err := filepath.Glob("../../migrations/*.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range migrations {
-		migration, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, string(migration)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return pool
-}
-
-func TestProfileSchema(t *testing.T) {
-	pool := newTestDatabase(t)
-	ctx := context.Background()
-
-	var accountID string
-	if err := pool.QueryRow(ctx,
-		`INSERT INTO account (public_key) VALUES (decode(repeat('01', 32), 'hex')) RETURNING id`,
-	).Scan(&accountID); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, tt := range []struct {
-		name     string
-		username string
-		icon     string
-	}{
-		{"empty username", "", "trainer"},
-		{"whitespace username", " \t\n", "trainer"},
-		{"username too long", strings.Repeat("é", 33), "trainer"},
-		{"empty icon", "trainer", ""},
-		{"whitespace icon", "trainer", " \t\n"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := pool.Exec(ctx, `INSERT INTO profile (account_id, username, icon) VALUES ($1, $2, $3)`,
-				accountID, tt.username, tt.icon)
-			var pgErr *pgconn.PgError
-			if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
-				t.Fatalf("insert error = %v, want check constraint violation", err)
-			}
-		})
-	}
-
-	_, err := pool.Exec(ctx, `INSERT INTO profile (account_id, username, icon) VALUES ($1, $2, $3)`,
-		accountID, strings.Repeat("é", 32), "trainer")
-	if err != nil {
-		t.Fatalf("insert valid profile: %v", err)
-	}
-
-	_, err = pool.Exec(ctx, `INSERT INTO profile (account_id, username, icon) VALUES ($1, $2, $3)`,
-		accountID, "trainer", "trainer")
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
-		t.Fatalf("duplicate profile error = %v, want unique constraint violation", err)
-	}
-}
-
 func TestCleanupExpiredAuthenticationRecords(t *testing.T) {
-	pool := newTestDatabase(t)
+	pool := testdb.New(t)
 	ctx := context.Background()
 	_, err := pool.Exec(ctx, `
 		INSERT INTO challenge (public_key, expires_at) VALUES
@@ -154,7 +45,7 @@ func TestCleanupExpiredAuthenticationRecords(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if err := cleanup.Run(workerCtx, pool, slog.New(slog.NewTextHandler(io.Discard, nil)), 50*time.Millisecond); err != nil {
+		if err := cleanup.Run(workerCtx, pool, slog.New(slog.NewTextHandler(io.Discard, nil)), 50*time.Millisecond, cleanupJobs); err != nil {
 			t.Errorf("run cleanup: %v", err)
 		}
 	}()
@@ -212,7 +103,7 @@ func TestCleanupExpiredAuthenticationRecords(t *testing.T) {
 }
 
 func TestChallengeStoresPublicKey(t *testing.T) {
-	pool := newTestDatabase(t)
+	pool := testdb.New(t)
 	ctx := context.Background()
 	publicKey, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -226,7 +117,7 @@ func TestChallengeStoresPublicKey(t *testing.T) {
 	}
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/challenge", bytes.NewReader(body)).WithContext(ctx)
 	response := httptest.NewRecorder()
-	ChallengeHandler(pool).ServeHTTP(response, request)
+	challengeHandler(pool).ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusOK, response.Body)
 	}

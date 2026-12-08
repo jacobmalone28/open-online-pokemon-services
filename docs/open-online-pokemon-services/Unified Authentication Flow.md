@@ -157,7 +157,7 @@ The app also deletes expired challenge and session records at startup and period
 Run the relevant Go tests with:
 
 ```sh
-go test -race ./internal/cleanup ./internal/handler ./internal/app ./internal/db
+go test -race ./internal/...
 ```
 
 PostgreSQL integration tests use `TEST_DATABASE_URL` and create isolated schemas; the connecting role must be allowed to create schemas. Those tests are skipped when `TEST_DATABASE_URL` is unset.

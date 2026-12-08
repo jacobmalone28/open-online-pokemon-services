@@ -1,4 +1,4 @@
-package handler
+package auth
 
 import (
 	"context"
@@ -6,10 +6,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -17,7 +15,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jacobmalone28/open-online-pokemon-services/internal/db"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/db"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/httpx"
 )
 
 var errInvalidChallenge = errors.New("invalid or expired authentication challenge")
@@ -30,24 +29,16 @@ type completeResponse struct {
 	HasProfile   bool   `json:"has_profile"`
 }
 
-func CompleteHandler(pool *pgxpool.Pool) http.Handler {
+func completeHandler(pool *pgxpool.Pool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Pragma", "no-cache")
+		httpx.NoStore(w)
 
 		var request struct {
 			ChallengeID string `json:"challenge_id"`
 			Signature   string `json:"signature"`
 		}
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&request); err != nil {
+		if err := httpx.DecodeJSON(w, r, &request); err != nil {
 			slog.DebugContext(r.Context(), "invalid completion request", "error", err)
-			http.Error(w, "invalid request body", http.StatusBadRequest)
-			return
-		}
-		if err := decoder.Decode(&struct{}{}); err != io.EOF {
-			slog.DebugContext(r.Context(), "invalid completion request", "error", "multiple JSON values")
 			http.Error(w, "invalid request body", http.StatusBadRequest)
 			return
 		}
@@ -65,7 +56,7 @@ func CompleteHandler(pool *pgxpool.Pool) http.Handler {
 
 		if pool == nil {
 			slog.ErrorContext(r.Context(), "complete authentication", "error", "database pool is nil")
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			httpx.InternalError(w)
 			return
 		}
 
@@ -77,14 +68,11 @@ func CompleteHandler(pool *pgxpool.Pool) http.Handler {
 		}
 		if err != nil {
 			slog.ErrorContext(r.Context(), "complete authentication", "error", err)
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			httpx.InternalError(w)
 			return
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(response); err != nil {
-			slog.ErrorContext(r.Context(), "encode completion response", "error", err)
-		}
+		httpx.WriteJSON(w, r, http.StatusOK, response)
 	})
 }
 

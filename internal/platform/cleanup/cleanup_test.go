@@ -19,9 +19,14 @@ func (f execFunc) Exec(ctx context.Context, query string, args ...any) (pgconn.C
 	return f(ctx, query, args...)
 }
 
+var testJobs = []Job{
+	{"challenge", "DELETE FROM challenge WHERE expires_at <= clock_timestamp()"},
+	{"session", "DELETE FROM session WHERE expires_at <= clock_timestamp()"},
+}
+
 func TestRunRejectsNonPositiveInterval(t *testing.T) {
 	for _, interval := range []time.Duration{0, -time.Second} {
-		if err := Run(context.Background(), nil, nil, interval); err == nil {
+		if err := Run(context.Background(), nil, nil, interval, testJobs); err == nil {
 			t.Errorf("Run() with interval %s returned no error", interval)
 		}
 	}
@@ -45,7 +50,7 @@ func TestRunCleansImmediatelyAndContinuesAfterError(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		run(ctx, db, logger, time.Hour)
+		run(ctx, db, logger, time.Hour, testJobs)
 	}()
 	select {
 	case <-done:
@@ -79,7 +84,7 @@ func TestRunRetriesAndStopsOnCancellation(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		run(ctx, db, slog.New(slog.NewTextHandler(io.Discard, nil)), 20*time.Millisecond)
+		run(ctx, db, slog.New(slog.NewTextHandler(io.Discard, nil)), 20*time.Millisecond, testJobs)
 	}()
 
 	for i := 0; i < 4; i++ {
@@ -108,7 +113,7 @@ func TestRunCancelsActiveQuery(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		run(ctx, db, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Hour)
+		run(ctx, db, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Hour, testJobs)
 	}()
 
 	select {

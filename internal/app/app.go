@@ -12,20 +12,21 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jacobmalone28/open-online-pokemon-services/internal/cleanup"
-	"github.com/jacobmalone28/open-online-pokemon-services/internal/config"
-	"github.com/jacobmalone28/open-online-pokemon-services/internal/db"
-	"github.com/jacobmalone28/open-online-pokemon-services/internal/handler"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/cleanup"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/config"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/db"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/realtime"
 )
 
 var connectDatabase = db.Connect
 var migrateDatabase = db.Migrate
 
 type app struct {
-	db         *pgxpool.Pool
-	logger     *slog.Logger
-	httpServer *http.Server
-	webSocket  *handler.WebSocketHandler
+	db          *pgxpool.Pool
+	logger      *slog.Logger
+	httpServer  *http.Server
+	realtime    *realtime.Hub
+	cleanupJobs []cleanup.Job
 }
 
 func Start(ctx context.Context, cfg *config.Config) error {
@@ -57,14 +58,15 @@ func Start(ctx context.Context, cfg *config.Config) error {
 		slog.String("database", cfg.Database.Name),
 	)
 
-	webSocket := handler.NewWebSocketHandler(pool)
+	services := newServices(pool)
 	application := &app{
-		db:        pool,
-		logger:    logger,
-		webSocket: webSocket,
+		db:          pool,
+		logger:      logger,
+		realtime:    services.Realtime,
+		cleanupJobs: services.Cleanup,
 		httpServer: &http.Server{
 			Addr:              net.JoinHostPort(cfg.HTTP.Host, strconv.Itoa(cfg.HTTP.Port)),
-			Handler:           routes(pool, webSocket),
+			Handler:           services.Routes,
 			ReadHeaderTimeout: 5 * time.Second,
 		},
 	}
@@ -83,7 +85,7 @@ func (a *app) run(ctx context.Context, cleanupInterval time.Duration) error {
 	cleanupDone := make(chan struct{})
 	go func() {
 		defer close(cleanupDone)
-		if err := cleanup.Run(cleanupCtx, a.db, a.logger, cleanupInterval); err != nil {
+		if err := cleanup.Run(cleanupCtx, a.db, a.logger, cleanupInterval, a.cleanupJobs); err != nil {
 			a.logger.Error("run cleanup worker", "error", err)
 		}
 	}()
@@ -120,8 +122,8 @@ func (a *app) run(ctx context.Context, cleanupInterval time.Duration) error {
 }
 
 func (a *app) Close() {
-	if a != nil && a.webSocket != nil {
-		a.webSocket.Shutdown()
+	if a != nil && a.realtime != nil {
+		a.realtime.Shutdown()
 	}
 	if a != nil && a.db != nil {
 		a.db.Close()

@@ -1,19 +1,18 @@
-package handler
+package auth
 
 import (
 	"crypto/ed25519"
 	"encoding/base64"
-	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jacobmalone28/open-online-pokemon-services/internal/platform/httpx"
 )
 
-func ChallengeHandler(pool *pgxpool.Pool) http.Handler {
+func challengeHandler(pool *pgxpool.Pool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		type challengeRequest struct {
 			PublicKey string `json:"public_key"`
@@ -25,15 +24,8 @@ func ChallengeHandler(pool *pgxpool.Pool) http.Handler {
 		}
 
 		var request challengeRequest
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&request); err != nil {
+		if err := httpx.DecodeJSON(w, r, &request); err != nil {
 			slog.DebugContext(r.Context(), "invalid challenge request", "error", err)
-			http.Error(w, "invalid request body", http.StatusBadRequest)
-			return
-		}
-		if err := decoder.Decode(&struct{}{}); err != io.EOF {
-			slog.DebugContext(r.Context(), "invalid challenge request", "error", "multiple JSON values")
 			http.Error(w, "invalid request body", http.StatusBadRequest)
 			return
 		}
@@ -48,7 +40,7 @@ func ChallengeHandler(pool *pgxpool.Pool) http.Handler {
 
 		if pool == nil {
 			slog.ErrorContext(r.Context(), "persist authentication challenge", "error", "database pool is nil")
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			httpx.InternalError(w)
 			return
 		}
 
@@ -63,7 +55,7 @@ func ChallengeHandler(pool *pgxpool.Pool) http.Handler {
 		).Scan(&challengeID)
 		if err != nil {
 			slog.ErrorContext(r.Context(), "persist authentication challenge", "error", err)
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			httpx.InternalError(w)
 			return
 		}
 
@@ -72,10 +64,6 @@ func ChallengeHandler(pool *pgxpool.Pool) http.Handler {
 			ExpiresAt:   expiresAt.Unix(),
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		if err := json.NewEncoder(w).Encode(response); err != nil {
-			slog.ErrorContext(r.Context(), "encode challenge response", "error", err)
-		}
+		httpx.WriteJSON(w, r, http.StatusOK, response)
 	})
 }
