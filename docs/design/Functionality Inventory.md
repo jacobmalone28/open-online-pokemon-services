@@ -1,5 +1,3 @@
-# Functionality inventory
-
 This inventory describes the backend implemented in this repository. Proposed
 features are listed separately; design documents are not evidence that a
 feature is available. The source of truth is the registered routes and

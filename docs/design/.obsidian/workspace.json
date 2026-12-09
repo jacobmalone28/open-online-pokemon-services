@@ -41,12 +41,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Connection and Communication.md",
+                "file": "Functionality Inventory.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Connection and Communication"
+              "title": "Functionality Inventory"
             }
           }
         ],
@@ -219,10 +219,11 @@
   },
   "active": "a3e450ee097c80bf",
   "lastOpenFiles": [
+    "asyncapi.yaml",
+    "Connection and Communication.md",
     "Open Online Pokemon Services (OOPS).md",
     "Social.md",
     "Trade.md",
-    "Connection and Communication.md",
     "Battles.md",
     "Social.md.new",
     "Unified Authentication Flow.md",

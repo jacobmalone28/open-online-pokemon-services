@@ -15,7 +15,7 @@ Go, stdlib `net/http` `ServeMux`, `pgx/v5` (no ORM), `coder/websocket`, `log/slo
 
 ## Layout
 
-One package per feature, grouped by the five categories in `docs/open-online-pokemon-services/Open Online Pokemon Services (OOPS).md`. Shared infrastructure lives in `internal/platform` and contains no game logic.
+One package per feature, grouped by the five categories in `docs/design/Open Online Pokemon Services (OOPS).md`. Shared infrastructure lives in `internal/platform` and contains no game logic.
 
 ```
 cmd/oops/                     entrypoint
@@ -49,7 +49,15 @@ Dependency rules:
 - A feature may import `platform/*` and features it builds on (`friend` → `profile` → `auth`). Never import in the other direction or in a cycle; when a lower layer needs a higher one, inject a function (`realtime.SessionValidator`, `realtime.PresenceListener`).
 - Only `internal/app` knows the full list of features.
 
-Also update `docs/open-online-pokemon-services/*.md` (Obsidian) when behaviour or protocol changes, and add requests for new endpoints to the Bruno collection in `tools/OOPS Requests/`.
+Also update relevant documentation in `docs/design/` when behaviour or protocol changes, and add requests for new endpoints to the Bruno collection in `tools/OOPS Requests/`.
+
+## API specifications
+
+API changes are not complete until the affected machine-readable specifications are updated alongside the implementation:
+
+- **REST or WebSocket HTTP handshake**: update `docs/openapi.yaml` with the affected routes, operations, authentication, parameters, request and response schemas, status codes, and tags as applicable.
+- **WebSocket messages or server pushes**: update `docs/asyncapi.yaml` with the affected message types, payload schemas, operations, direction from the backend's perspective, and relevant protocol behaviour. Group operations under appropriate tags.
+- If a feature changes both HTTP and WebSocket behaviour (such as a REST action that sends a live event), update **both** specifications. Keep them aligned with actual implementation and related protocol documentation, rather than documenting planned functionality as implemented.
 
 ## Adding a feature package
 
@@ -139,4 +147,7 @@ Run `go vet ./...` and `go test ./...`. DB integration tests need `TEST_DATABASE
 - [ ] WebSocket pushes via `hub.Send` after commit
 - [ ] Migration added if schema changed (singular table name)
 - [ ] Tests added; `gofmt`, `go vet ./...`, `go test ./...` pass
-- [ ] Docs in `docs/open-online-pokemon-services/` and Bruno collection updated
+- [ ] `openapi.yaml` updated for affected HTTP API or handshake changes
+- [ ] `asyncapi.yaml` updated for affected WebSocket messages, events, or protocol changes; both specs updated when applicable
+- [ ] Updated API specifications validated with available tooling
+- [ ] Docs in `docs/design/` and Bruno collection updated

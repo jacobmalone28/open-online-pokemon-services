@@ -15,8 +15,8 @@ info:
     The WebSocket route is included only to describe its HTTP upgrade
     handshake. OpenAPI does not describe WebSocket frames or their ongoing
     message exchange. Its access token is sent in the first text frame, not as
-    HTTP bearer authentication. See the connection and communication
-    documentation for the WebSocket protocol.
+    HTTP bearer authentication. See [AsyncAPI](asyncapi.yaml) and the
+    connection and communication documentation for the WebSocket protocol.
   contact:
     name: Open Online Pokemon Services
 servers:
@@ -541,10 +541,10 @@ paths:
         `{"type":"authenticate","token":"<access_token>"}` within 10 seconds.
         A successful application-level authentication returns
         `{"type":"authenticated"}`. Frame formats, close codes, heartbeats,
-        and pushed events cannot be represented by standard OpenAPI and are
-        documented separately. Browser requests that include an `Origin`
-        must have an origin matching the WebSocket endpoint's host; native
-        clients without an `Origin` are accepted.
+        and pushed events are described in [AsyncAPI](asyncapi.yaml). Browser
+        requests that include an `Origin` must have an origin matching the
+        WebSocket endpoint's host; native clients without an `Origin` are
+        accepted.
 
         A plain HTTP GET without a WebSocket upgrade receives 426. Other
         HTTP methods are rejected with 405. During shutdown the route may

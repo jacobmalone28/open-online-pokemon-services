@@ -1,5 +1,7 @@
 Upon completion of the [[Unified Authentication Flow]], users are issued a session token, which can be used to connect to and communicate with the backend via WebSocket. To connect to the WebSocket, users must have a valid session token. The server validates the session before handling non-heartbeat application messages.
 
+The machine-readable message contract is in [asyncapi.yaml](asyncapi.yaml); the HTTP upgrade is described in [openapi.yaml](openapi.yaml).
+
 ## Connecting
 
 Connect to `GET /api/v1/ws` using WebSocket. The first application message must be a text JSON message sent within 10 seconds:
