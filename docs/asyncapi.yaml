@@ -1,0 +1,285 @@
+asyncapi: 3.0.0
+info:
+  title: Open Online Pokemon Services WebSocket API
+  version: 1.0.0
+  description: |
+    The implemented WebSocket protocol, described from the backend's
+    perspective: receive operations are messages sent by clients; send
+    operations are messages sent by the server.
+
+    After the HTTP upgrade, the first application message must authenticate
+    within 10 seconds. Authentication requires an unexpired, unrevoked
+    session and an account profile. The token is sent in the message, not in
+    the URL or an HTTP Authorization header.
+
+    Messages use JSON text frames and are limited to 4 KiB. Binary application
+    messages after authentication close the connection with status 1003.
+    Invalid authentication, an invalid session, or a missing profile closes
+    it with status 1008; a session-validation database error closes it with
+    1011. The server closes idle connections after 120 seconds without an
+    application message and also closes expired connections.
+
+    Presence is local to one server process. Notifications are delivered to
+    currently connected sessions and are not queued for offline accounts.
+    See [connection and communication](Connection%20and%20Communication.md)
+    for protocol and deployment details.
+  contact:
+    name: Open Online Pokemon Services
+servers:
+  local:
+    host: localhost:8080
+    protocol: ws
+    description: Default local server; use WSS via a trusted TLS terminator in production.
+defaultContentType: application/json
+channels:
+  websocket:
+    address: /api/v1/ws
+    description: |
+      One bidirectional WebSocket connection. The HTTP upgrade is described
+      in openapi.yaml; messages below are exchanged after the upgrade.
+    messages:
+      authenticate:
+        $ref: '#/components/messages/Authenticate'
+      authenticated:
+        $ref: '#/components/messages/Authenticated'
+      ping:
+        $ref: '#/components/messages/Ping'
+      pong:
+        $ref: '#/components/messages/Pong'
+      error:
+        $ref: '#/components/messages/Error'
+      friendRequest:
+        $ref: '#/components/messages/FriendRequest'
+      friendAdded:
+        $ref: '#/components/messages/FriendAdded'
+      friendRemoved:
+        $ref: '#/components/messages/FriendRemoved'
+      friendOnline:
+        $ref: '#/components/messages/FriendOnline'
+      friendOffline:
+        $ref: '#/components/messages/FriendOffline'
+operations:
+  receiveAuthentication:
+    action: receive
+    title: Authenticate a connection
+    description: Must be the first message; successful authentication produces an authenticated message.
+    tags:
+      - name: Authentication
+    channel:
+      $ref: '#/channels/websocket'
+    messages:
+      - $ref: '#/channels/websocket/messages/authenticate'
+  sendAuthenticated:
+    action: send
+    title: Confirm authentication
+    tags:
+      - name: Authentication
+    channel:
+      $ref: '#/channels/websocket'
+    messages:
+      - $ref: '#/channels/websocket/messages/authenticated'
+  receivePing:
+    action: receive
+    title: Receive a heartbeat
+    description: A ping receives a pong without revalidating the session in the database.
+    tags:
+      - name: Heartbeats
+    channel:
+      $ref: '#/channels/websocket'
+    messages:
+      - $ref: '#/channels/websocket/messages/ping'
+  sendPong:
+    action: send
+    title: Respond to a heartbeat
+    tags:
+      - name: Heartbeats
+    channel:
+      $ref: '#/channels/websocket'
+    messages:
+      - $ref: '#/channels/websocket/messages/pong'
+  sendError:
+    action: send
+    title: Report an invalid or unsupported message
+    description: These application-level errors do not close an otherwise valid connection.
+    tags:
+      - name: Errors
+    channel:
+      $ref: '#/channels/websocket'
+    messages:
+      - $ref: '#/channels/websocket/messages/error'
+  sendFriendRequest:
+    action: send
+    title: Notify of an incoming friend request
+    tags:
+      - name: Friend Requests
+    channel:
+      $ref: '#/channels/websocket'
+    messages:
+      - $ref: '#/channels/websocket/messages/friendRequest'
+  sendFriendAdded:
+    action: send
+    title: Notify of a new friendship
+    description: Sent to both accounts when a request is accepted, including reciprocal requests.
+    tags:
+      - name: Friends
+    channel:
+      $ref: '#/channels/websocket'
+    messages:
+      - $ref: '#/channels/websocket/messages/friendAdded'
+  sendFriendRemoved:
+    action: send
+    title: Notify of a removed friendship
+    description: Sent to both accounts when an existing friendship is removed.
+    tags:
+      - name: Friends
+    channel:
+      $ref: '#/channels/websocket'
+    messages:
+      - $ref: '#/channels/websocket/messages/friendRemoved'
+  sendFriendOnline:
+    action: send
+    title: Notify that a friend is online
+    description: Sent to friends when the account's first connection authenticates.
+    tags:
+      - name: Presence
+    channel:
+      $ref: '#/channels/websocket'
+    messages:
+      - $ref: '#/channels/websocket/messages/friendOnline'
+  sendFriendOffline:
+    action: send
+    title: Notify that a friend is offline
+    description: Sent to friends when the account's last connection closes, including idle or expiry closures.
+    tags:
+      - name: Presence
+    channel:
+      $ref: '#/channels/websocket'
+    messages:
+      - $ref: '#/channels/websocket/messages/friendOffline'
+components:
+  messages:
+    Authenticate:
+      name: authenticate
+      title: Authenticate
+      payload:
+        type: object
+        required: [type, token]
+        properties:
+          type:
+            type: string
+            const: authenticate
+          token:
+            type: string
+            description: Canonical unpadded base64url session token representing 32 random bytes.
+            minLength: 43
+            maxLength: 43
+            pattern: '^[A-Za-z0-9_-]{43}$'
+    Authenticated:
+      name: authenticated
+      title: Authentication confirmed
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type:
+            type: string
+            const: authenticated
+    Ping:
+      name: ping
+      title: Heartbeat
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type:
+            type: string
+            const: ping
+    Pong:
+      name: pong
+      title: Heartbeat response
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type:
+            type: string
+            const: pong
+    Error:
+      name: error
+      title: Message error
+      payload:
+        type: object
+        required: [type, error]
+        properties:
+          type:
+            type: string
+            const: error
+          error:
+            type: string
+            enum: [invalid_message, unsupported_message_type]
+    FriendRequest:
+      name: friend_request
+      title: Friend request received
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/FriendEvent'
+          - type: object
+            properties:
+              type:
+                type: string
+                const: friend_request
+    FriendAdded:
+      name: friend_added
+      title: Friend added
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/FriendEvent'
+          - type: object
+            properties:
+              type:
+                type: string
+                const: friend_added
+    FriendRemoved:
+      name: friend_removed
+      title: Friend removed
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/FriendEvent'
+          - type: object
+            properties:
+              type:
+                type: string
+                const: friend_removed
+    FriendOnline:
+      name: friend_online
+      title: Friend online
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/FriendEvent'
+          - type: object
+            properties:
+              type:
+                type: string
+                const: friend_online
+    FriendOffline:
+      name: friend_offline
+      title: Friend offline
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/FriendEvent'
+          - type: object
+            properties:
+              type:
+                type: string
+                const: friend_offline
+  schemas:
+    FriendEvent:
+      type: object
+      required: [type, account_id]
+      properties:
+        type:
+          type: string
+        account_id:
+          type: string
+          format: uuid
+          description: The other account involved in the event.

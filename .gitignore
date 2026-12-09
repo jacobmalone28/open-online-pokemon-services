@@ -13,7 +13,9 @@
 
 # Code coverage profiles and other test artifacts
 *.out
-coverage.*
+coverage.html
+coverage.txt
+coverage.xml
 *.coverprofile
 profile.cov
 
@@ -27,9 +29,8 @@ go.work.sum
 # env file
 .env
 
-# bruno files
-*.bruno
-
 # Editor/IDE
 # .idea/
 # .vscode/
+
+**/.DS_Store

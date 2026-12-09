@@ -1,0 +1,56 @@
+info:
+  name: Complete
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{BASE_URL}}/api/v1/auth/complete"
+  body:
+    type: json
+    data: |-
+      {
+        "challenge_id": "{{challengeId}}",
+        "signature": "{{signature}}"
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: signature
+      value: ""
+  scripts:
+    - type: before-request
+      code: |-
+        const crypto = require('crypto');
+
+        bru.setVar('accessToken', '');
+        const challengeId = bru.getCollectionVar('challengeId');
+        const privateKeyPem = bru.getCollectionVar('privateKeyPem');
+        if (typeof challengeId !== 'string' || challengeId.length === 0) {
+          throw new Error('Run Challenge first to obtain a challenge_id');
+        }
+        if (typeof privateKeyPem !== 'string' || privateKeyPem.length === 0) {
+          throw new Error('Run Challenge first to generate a private key');
+        }
+
+        const signature = crypto.sign(null, Buffer.from(challengeId, 'utf8'), privateKeyPem);
+        bru.setVar('signature', signature.toString('base64'));
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) {
+          throw new Error('Complete request failed');
+        }
+
+        const { access_token: accessToken } = res.getBody();
+        if (typeof accessToken !== 'string' || accessToken.length === 0) {
+          throw new Error('Complete response is missing an access_token');
+        }
+        bru.setVar('accessToken', accessToken);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

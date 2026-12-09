@@ -1,0 +1,808 @@
+openapi: 3.1.1
+info:
+  title: Open Online Pokemon Services API
+  version: 1.0.0
+  description: |
+    OpenAPI description of the backend's implemented HTTP API. JSON request
+    bodies are limited to 1 KiB, accept one JSON value, and reject unknown
+    fields. HTTP error responses are `text/plain; charset=utf-8`; their bodies
+    are human-readable strings and are not JSON error objects.
+
+    Authentication completion, profile, and friends endpoints set
+    `Cache-Control: no-store` and `Pragma: no-cache` on successful and error
+    responses.
+
+    The WebSocket route is included only to describe its HTTP upgrade
+    handshake. OpenAPI does not describe WebSocket frames or their ongoing
+    message exchange. Its access token is sent in the first text frame, not as
+    HTTP bearer authentication. See [AsyncAPI](asyncapi.yaml) and the
+    connection and communication documentation for the WebSocket protocol.
+  contact:
+    name: Open Online Pokemon Services
+servers:
+  - url: http://localhost:8080
+    description: Default local server; deployments may configure a different host and port.
+tags:
+  - name: Authentication
+  - name: Profiles
+  - name: Friends
+    description: List and remove existing friendships.
+  - name: Friend Requests
+    description: List, send, accept, decline, or cancel friend requests.
+  - name: WebSocket
+paths:
+  /api/v1/auth/challenge:
+    post:
+      tags: [Authentication]
+      operationId: createAuthenticationChallenge
+      summary: Create an Ed25519 authentication challenge
+      description: |
+        The public key is standard-base64 encoding of exactly 32 Ed25519
+        public-key bytes. The returned challenge expires after five minutes.
+        No bearer token is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChallengeRequest'
+            example:
+              public_key: eDD7pSJrJAAd4U965Y+W+2QW4vcs95N0Xt3Sn3qEeAA=
+      responses:
+        '200':
+          description: Challenge created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Challenge'
+              example:
+                challenge_id: 550e8400-e29b-41d4-a716-446655440000
+                expires_at: 1796050300
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/auth/complete:
+    post:
+      tags: [Authentication]
+      operationId: completeAuthentication
+      summary: Verify a challenge and issue a session
+      description: |
+        Sign the UTF-8 bytes of the exact `challenge_id` string returned by
+        the challenge endpoint. `signature` is standard-base64 encoding of
+        the resulting 64-byte Ed25519 signature. Responses are not cacheable.
+        Invalid or expired challenges and invalid signatures
+        both return 401. Successful completion consumes the challenge.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteAuthenticationRequest'
+            example:
+              challenge_id: 550e8400-e29b-41d4-a716-446655440000
+              signature: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==
+      responses:
+        '200':
+          description: Authentication succeeded; the session token expires after one hour.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              schema:
+                type: string
+                const: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Challenge is invalid, expired, already consumed, or the signature is invalid.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: invalid or expired authentication challenge
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/profile:
+    get:
+      tags: [Profiles]
+      operationId: getMyProfile
+      summary: Get the authenticated account's profile
+      security:
+        - bearerSession: []
+      responses:
+        '200':
+          description: Profile found.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              schema:
+                type: string
+                const: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The authenticated account does not have a profile.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: profile required
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [Profiles]
+      operationId: createMyProfile
+      summary: Create the authenticated account's profile
+      description: |
+        `username` must contain a non-whitespace character and be at most 32
+        Unicode characters. `icon` must contain a non-whitespace character;
+        the server does not validate it against an icon catalog. An account
+        may create only one profile.
+      security:
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProfileRequest'
+            example:
+              username: trainer
+              icon: default
+      responses:
+        '201':
+          description: Profile created.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              schema:
+                type: string
+                const: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '409':
+          description: A profile already exists for the authenticated account.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: profile already exists
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/profile/{account_id}:
+    get:
+      tags: [Profiles]
+      operationId: getProfile
+      summary: Get a profile by account ID
+      description: Any authenticated account may read another account's profile.
+      security:
+        - bearerSession: []
+      parameters:
+        - $ref: '#/components/parameters/AccountID'
+      responses:
+        '200':
+          description: Profile found.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              schema:
+                type: string
+                const: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: No profile exists for this account ID.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: profile required
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/friends:
+    get:
+      tags: [Friends]
+      operationId: listFriends
+      summary: List the authenticated account's friends
+      security:
+        - bearerSession: []
+      responses:
+        '200':
+          description: Friends, ordered by case-insensitive username and then profile ID.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              schema:
+                type: string
+                const: no-cache
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Friend'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/friends/{account_id}:
+    delete:
+      tags: [Friends]
+      operationId: removeFriend
+      summary: Remove a friend
+      description: Removes the relationship in both directions. Succeeds if no friendship exists.
+      security:
+        - bearerSession: []
+      parameters:
+        - $ref: '#/components/parameters/AccountID'
+      responses:
+        '204':
+          description: Friend removed, or no such friendship existed.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              schema:
+                type: string
+                const: no-cache
+        '400':
+          description: The account ID is invalid or identifies the authenticated account.
+          content:
+            text/plain:
+              schema:
+                type: string
+              examples:
+                invalidID:
+                  value: invalid account_id
+                self:
+                  value: cannot remove yourself as a friend
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/friends/requests:
+    get:
+      tags: [Friend Requests]
+      operationId: listFriendRequests
+      summary: List incoming and outgoing friend requests
+      security:
+        - bearerSession: []
+      responses:
+        '200':
+          description: Pending requests, sorted by creation time and then account ID.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              schema:
+                type: string
+                const: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendRequestList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [Friend Requests]
+      operationId: sendFriendRequest
+      summary: Send a friend request
+      description: |
+        Returns 201 for a pending request. If the target already has a pending
+        request to the caller, this call accepts it and returns 200. Existing
+        friendship, duplicate outgoing request, and the 200-item friendship
+        or pending-request limit are conflicts. Both accounts must have
+        profiles.
+      security:
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendFriendRequest'
+            example:
+              account_id: 550e8400-e29b-41d4-a716-446655440000
+      responses:
+        '200':
+          description: The target's existing request was accepted.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              schema:
+                type: string
+                const: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendRequestResult'
+              example:
+                status: accepted
+                account_id: 550e8400-e29b-41d4-a716-446655440000
+        '201':
+          description: Friend request created.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              schema:
+                type: string
+                const: no-cache
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendRequestResult'
+              example:
+                status: pending
+                account_id: 550e8400-e29b-41d4-a716-446655440000
+        '400':
+          description: Invalid request body, invalid target ID, or request to oneself.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '404':
+          description: Target account or its profile does not exist.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: account or profile not found
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '409':
+          description: Friendship or request already exists, or a social connection limit was reached.
+          content:
+            text/plain:
+              schema:
+                type: string
+              examples:
+                existing:
+                  value: friend relationship already exists or request is pending
+                limit:
+                  value: friend connection limit reached
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/friends/requests/{account_id}/accept:
+    post:
+      tags: [Friend Requests]
+      operationId: acceptFriendRequest
+      summary: Accept an incoming friend request
+      description: Both accounts must have profiles. Acceptance removes the request and creates a friendship in both directions.
+      security:
+        - bearerSession: []
+      parameters:
+        - $ref: '#/components/parameters/AccountID'
+      responses:
+        '204':
+          description: Friend request accepted.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              schema:
+                type: string
+                const: no-cache
+        '400':
+          description: The account ID is invalid or identifies the authenticated account.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '404':
+          description: The request does not exist, or the other account/profile does not exist.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '409':
+          description: A 200-item friend limit was reached.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: friend connection limit reached
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/friends/requests/{account_id}:
+    delete:
+      tags: [Friend Requests]
+      operationId: deleteFriendRequest
+      summary: Decline or cancel a friend request
+      description: Deletes a request in either direction. Succeeds if no request exists.
+      security:
+        - bearerSession: []
+      parameters:
+        - $ref: '#/components/parameters/AccountID'
+      responses:
+        '204':
+          description: Request deleted, or no such request existed.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              schema:
+                type: string
+                const: no-cache
+        '400':
+          description: The account ID is invalid or identifies the authenticated account.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileRequired'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/ws:
+    get:
+      tags: [WebSocket]
+      operationId: connectWebSocket
+      summary: Upgrade to the WebSocket service
+      description: |
+        This GET route accepts a WebSocket upgrade; it is not a REST
+        request/response API. The handshake does not use HTTP bearer
+        authentication. After upgrade, the first text JSON frame must be
+        `{"type":"authenticate","token":"<access_token>"}` within 10 seconds.
+        A successful application-level authentication returns
+        `{"type":"authenticated"}`. Frame formats, close codes, heartbeats,
+        and pushed events are described in [AsyncAPI](asyncapi.yaml). Browser
+        requests that include an `Origin` must have an origin matching the
+        WebSocket endpoint's host; native clients without an `Origin` are
+        accepted.
+
+        A plain HTTP GET without a WebSocket upgrade receives 426. Other
+        HTTP methods are rejected with 405. During shutdown the route may
+        return 503 before upgrading.
+      security: []
+      externalDocs:
+        description: WebSocket connection, messages, close behavior, and server notifications
+        url: Connection%20and%20Communication.md
+      responses:
+        '101':
+          description: WebSocket protocol switched; subsequent frames are outside the OpenAPI HTTP request/response model.
+          headers:
+            Upgrade:
+              schema:
+                type: string
+                const: websocket
+            Connection:
+              schema:
+                type: string
+                const: Upgrade
+            Sec-WebSocket-Accept:
+              schema:
+                type: string
+                description: Server-generated handshake accept value.
+        '400':
+          description: WebSocket upgrade request is malformed.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Browser Origin does not match the WebSocket endpoint's host.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '426':
+          description: Request was not a valid WebSocket upgrade.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '503':
+          description: Server is shutting down and is not accepting WebSocket connections.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: server shutting down
+
+components:
+  securitySchemes:
+    bearerSession:
+      type: http
+      scheme: bearer
+      bearerFormat: OOPS session token (unpadded base64url)
+      description: |
+        Obtain an access token from `POST /api/v1/auth/complete` and send it
+        as `Authorization: Bearer <access_token>`. Tokens are 32 random bytes
+        encoded as unpadded base64url and expire after one hour. REST
+        authentication rejects missing, malformed, expired, and revoked
+        tokens with 401.
+  parameters:
+    AccountID:
+      name: account_id
+      in: path
+      required: true
+      description: Account UUID.
+      schema:
+        type: string
+        format: uuid
+  responses:
+    BadRequest:
+      description: Request body or field is invalid, or a path account ID is invalid.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: invalid request body
+    Unauthorized:
+      description: Missing, malformed, expired, revoked, or invalid bearer session token.
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            const: Bearer
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: Unauthorized
+    ProfileRequired:
+      description: The authenticated account must create a profile before using this operation.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: profile required
+    MethodNotAllowed:
+      description: HTTP method is not registered for this route.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: Method Not Allowed
+    InternalServerError:
+      description: Internal database or server failure.
+      content:
+        text/plain:
+          schema:
+            type: string
+          example: Internal Server Error
+  schemas:
+    ChallengeRequest:
+      type: object
+      additionalProperties: false
+      required: [public_key]
+      properties:
+        public_key:
+          type: string
+          description: Standard-base64 encoding of exactly 32 raw Ed25519 public-key bytes.
+          examples:
+            - eDD7pSJrJAAd4U965Y+W+2QW4vcs95N0Xt3Sn3qEeAA=
+    Challenge:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, expires_at]
+      properties:
+        challenge_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: integer
+          format: int64
+          description: Challenge expiration as Unix time in seconds.
+    CompleteAuthenticationRequest:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, signature]
+      properties:
+        challenge_id:
+          type: string
+          format: uuid
+        signature:
+          type: string
+          description: Standard-base64 encoding of the 64-byte Ed25519 signature over the UTF-8 challenge_id string.
+    AuthenticationResult:
+      type: object
+      additionalProperties: false
+      required: [account_id, access_token, expires_at, is_new_account, has_profile]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        access_token:
+          type: string
+          description: 32 random bytes encoded as unpadded base64url.
+        expires_at:
+          type: integer
+          format: int64
+          description: Session expiration as Unix time in seconds.
+        is_new_account:
+          type: boolean
+        has_profile:
+          type: boolean
+    CreateProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [username, icon]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 32
+          description: Must contain at least one non-whitespace character; maximum length is measured in Unicode characters.
+        icon:
+          type: string
+          minLength: 1
+          description: Must contain at least one non-whitespace character; values are not checked against a catalog.
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [id, account_id, username, icon, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        icon:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Friend:
+      type: object
+      additionalProperties: false
+      required: [account_id, username, icon, online]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        icon:
+          type: string
+        online:
+          type: boolean
+          description: True when the friend has at least one authenticated WebSocket connection on this server instance.
+    FriendRequest:
+      type: object
+      additionalProperties: false
+      required: [account_id, username, icon, created_at]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        icon:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    FriendRequestList:
+      type: object
+      additionalProperties: false
+      required: [incoming, outgoing]
+      properties:
+        incoming:
+          type: array
+          items:
+            $ref: '#/components/schemas/FriendRequest'
+        outgoing:
+          type: array
+          items:
+            $ref: '#/components/schemas/FriendRequest'
+    SendFriendRequest:
+      type: object
+      additionalProperties: false
+      required: [account_id]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+    FriendRequestResult:
+      type: object
+      additionalProperties: false
+      required: [status, account_id]
+      properties:
+        status:
+          type: string
+          enum: [pending, accepted]
+        account_id:
+          type: string
+          format: uuid
